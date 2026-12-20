@@ -8,50 +8,20 @@ public class InboundAttachment
     [JsonPropertyName("id")]
     public string Id { get; set; } = "";
 
+    [JsonPropertyName("createdAt")]
+    public DateTimeOffset CreatedAt { get; set; }
+
     [JsonPropertyName("filename")]
     public string Filename { get; set; } = "";
 
-    [JsonPropertyName("mimeType")]
-    public string MimeType { get; set; } = "";
+    [JsonPropertyName("contentType")]
+    public string ContentType { get; set; } = "";
 
     [JsonPropertyName("contentId")]
     public string? ContentId { get; set; }
 
     [JsonPropertyName("size")]
     public long Size { get; set; }
-
-    [JsonPropertyName("createdAt")]
-    public string CreatedAt { get; set; } = "";
-}
-
-public class InboundEmailReplyToEmail
-{
-    [JsonPropertyName("id")]
-    public string Id { get; set; } = "";
-
-    [JsonPropertyName("messageId")]
-    public string? MessageId { get; set; }
-
-    [JsonPropertyName("subject")]
-    public string? Subject { get; set; }
-
-    [JsonPropertyName("to")]
-    public string? To { get; set; }
-
-    [JsonPropertyName("from")]
-    public string? From { get; set; }
-
-    [JsonPropertyName("status")]
-    public EmailStatus? Status { get; set; }
-
-    [JsonPropertyName("createdAt")]
-    public string? CreatedAt { get; set; }
-
-    [JsonPropertyName("broadcastId")]
-    public string? BroadcastId { get; set; }
-
-    [JsonPropertyName("contactId")]
-    public string? ContactId { get; set; }
 }
 
 public class InboundEmailReplyToBroadcast
@@ -63,13 +33,13 @@ public class InboundEmailReplyToBroadcast
     public string Name { get; set; } = "";
 
     [JsonPropertyName("subject")]
-    public string? Subject { get; set; }
+    public string Subject { get; set; } = "";
 
     [JsonPropertyName("status")]
-    public BroadcastLifecycleStatus? Status { get; set; }
+    public BroadcastLifecycleStatus Status { get; set; }
 
     [JsonPropertyName("createdAt")]
-    public string? CreatedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
 public class InboundReplyEmailSummary
@@ -85,12 +55,12 @@ public class InboundReplyBroadcastSummary
     public string Name { get; set; } = "";
 }
 
-public class InboundEmailSummary
+public abstract class InboundEmailBase
 {
     public string Id { get; set; } = "";
     public string? MessageId { get; set; }
-    public string FromAddress { get; set; } = "";
-    public string ToAddress { get; set; } = "";
+    public string From { get; set; } = "";
+    public string To { get; set; } = "";
     public string? Subject { get; set; }
     public InboundEmailStatus Status { get; set; }
     public bool IsSpam { get; set; }
@@ -100,91 +70,50 @@ public class InboundEmailSummary
     public string? DomainId { get; set; }
     public string? ReplyToEmailId { get; set; }
     public string? ReplyToBroadcastId { get; set; }
-    public string ReceivedAt { get; set; } = "";
-    public string CreatedAt { get; set; } = "";
+    public DateTimeOffset ReceivedAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+}
+
+public class InboundEmailSummary : InboundEmailBase
+{
     public InboundReplyEmailSummary? ReplyToEmail { get; set; }
     public InboundReplyBroadcastSummary? ReplyToBroadcast { get; set; }
 }
 
-public class InboundEmail
+public class InboundEmail : InboundEmailBase
 {
-    [JsonPropertyName("id")]
-    public string Id { get; set; } = "";
-
-    [JsonPropertyName("messageId")]
-    public string? MessageId { get; set; }
-
-    [JsonPropertyName("fromAddress")]
-    public string FromAddress { get; set; } = "";
-
-    [JsonPropertyName("toAddress")]
-    public string ToAddress { get; set; } = "";
-
-    [JsonPropertyName("ccAddresses")]
-    public List<string>? CcAddresses { get; set; }
-
-    [JsonPropertyName("subject")]
-    public string? Subject { get; set; }
-
-    [JsonPropertyName("status")]
-    public InboundEmailStatus Status { get; set; }
-
-    [JsonPropertyName("isSpam")]
-    public bool IsSpam { get; set; }
-
-    [JsonPropertyName("isVirus")]
-    public bool IsVirus { get; set; }
-
-    [JsonPropertyName("spamScore")]
-    public double? SpamScore { get; set; }
-
-    [JsonPropertyName("rawSize")]
-    public long RawSize { get; set; }
-
-    [JsonPropertyName("domainId")]
-    public string? DomainId { get; set; }
-
-    [JsonPropertyName("receivedAt")]
-    public string ReceivedAt { get; set; } = "";
-
-    [JsonPropertyName("createdAt")]
-    public string CreatedAt { get; set; } = "";
+    [JsonPropertyName("cc")]
+    public List<string> Cc { get; set; } = new();
 
     [JsonPropertyName("inReplyTo")]
     public string? InReplyTo { get; set; }
 
     [JsonPropertyName("references")]
-    public List<string>? References { get; set; }
+    public List<string> References { get; set; } = new();
 
-    [JsonPropertyName("bodyText")]
-    public string? BodyText { get; set; }
+    [JsonPropertyName("text")]
+    public string? Text { get; set; }
 
-    [JsonPropertyName("bodyHtml")]
-    public string? BodyHtml { get; set; }
+    [JsonPropertyName("html")]
+    public string? Html { get; set; }
 
     [JsonPropertyName("headers")]
     public JsonElement? Headers { get; set; }
 
     [JsonPropertyName("projectId")]
-    public string? ProjectId { get; set; }
+    public string ProjectId { get; set; } = "";
 
     [JsonPropertyName("processedAt")]
-    public string? ProcessedAt { get; set; }
+    public DateTimeOffset? ProcessedAt { get; set; }
 
     [JsonPropertyName("updatedAt")]
-    public string? UpdatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
 
     [JsonPropertyName("attachments")]
-    public List<InboundAttachment>? Attachments { get; set; }
-
-    [JsonPropertyName("replyToEmailId")]
-    public string? ReplyToEmailId { get; set; }
-
-    [JsonPropertyName("replyToBroadcastId")]
-    public string? ReplyToBroadcastId { get; set; }
+    public List<InboundAttachment> Attachments { get; set; } = new();
 
     [JsonPropertyName("replyToEmail")]
-    public InboundEmailReplyToEmail? ReplyToEmail { get; set; }
+    public EmailReference? ReplyToEmail { get; set; }
 
     [JsonPropertyName("replyToBroadcast")]
     public InboundEmailReplyToBroadcast? ReplyToBroadcast { get; set; }
@@ -192,35 +121,20 @@ public class InboundEmail
 
 public class InboundStats
 {
-    [JsonPropertyName("total")]
-    public int Total { get; set; }
+    [JsonPropertyName("totalCount")]
+    public int TotalCount { get; set; }
 
-    [JsonPropertyName("counts")]
+    [JsonPropertyName("countsByStatus")]
     [JsonRequired]
-    public InboundStatsCounts Counts { get; set; } = new();
+    public InboundStatsCounts CountsByStatus { get; set; } = new();
 
-    [JsonPropertyName("received")]
-    public int Received { get; set; }
-
-    [JsonPropertyName("processed")]
-    public int Processed { get; set; }
-
-    [JsonPropertyName("bounced")]
-    public int Bounced { get; set; }
-
-    [JsonPropertyName("blocked")]
-    public int Blocked { get; set; }
-
-    [JsonPropertyName("blocklistRejected")]
+    [JsonPropertyName("spamCount")]
     [JsonRequired]
-    public int BlocklistRejected { get; set; }
+    public int SpamCount { get; set; }
 
-    [JsonPropertyName("spam")]
+    [JsonPropertyName("blocklistRejectedCount")]
     [JsonRequired]
-    public int Spam { get; set; }
-
-    [JsonPropertyName("failed")]
-    public int Failed { get; set; }
+    public int BlocklistRejectedCount { get; set; }
 }
 
 public class InboundStatsCounts
@@ -266,10 +180,10 @@ public class InboundRoute
     public bool Enabled { get; set; }
 
     [JsonPropertyName("createdAt")]
-    public string CreatedAt { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
 
     [JsonPropertyName("updatedAt")]
-    public string UpdatedAt { get; set; } = "";
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 public class InboundBlocklistEntry
@@ -290,45 +204,46 @@ public class InboundBlocklistEntry
     public string? Reason { get; set; }
 
     [JsonPropertyName("createdAt")]
-    public string CreatedAt { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
 }
 
-public class InboundQuota
+public abstract class InboundAllowance
 {
-    [JsonPropertyName("projectId")]
-    public string ProjectId { get; set; } = "";
-
-    [JsonPropertyName("createdAt")]
-    public string CreatedAt { get; set; } = "";
-
-    [JsonPropertyName("updatedAt")]
-    public string UpdatedAt { get; set; } = "";
-
     [JsonPropertyName("monthlyEmailLimit")]
     public int? MonthlyEmailLimit { get; set; }
 
     [JsonPropertyName("monthlyEmailsUsed")]
     public int MonthlyEmailsUsed { get; set; }
 
-    /// <summary>Always present; null means no free inbound tier.</summary>
-    [JsonPropertyName("freeMonthlyInboundEmails")]
-    public int? FreeMonthlyInboundEmails { get; set; }
+    [JsonPropertyName("monthlyRemaining")]
+    public int? MonthlyRemaining { get; set; }
 
-    /// <summary>Free inbound emails consumed this month.</summary>
-    [JsonPropertyName("freeEmailsUsed")]
-    public int FreeEmailsUsed { get; set; }
-
-    [JsonPropertyName("inboundEmailPrice")]
-    public double InboundEmailPrice { get; set; }
-
-    [JsonPropertyName("resetAt")]
-    public string ResetAt { get; set; } = "";
+    [JsonPropertyName("freeEmails")]
+    public FreeAllowance FreeEmails { get; set; } = new();
 
     [JsonPropertyName("pausedAt")]
-    public string? PausedAt { get; set; }
+    public DateTimeOffset? PausedAt { get; set; }
 
     [JsonPropertyName("pausedReason")]
     public string? PausedReason { get; set; }
+}
+
+public class InboundQuota : InboundAllowance
+{
+    [JsonPropertyName("projectId")]
+    public string ProjectId { get; set; } = "";
+
+    [JsonPropertyName("emailPrice")]
+    public string EmailPrice { get; set; } = "";
+
+    [JsonPropertyName("resetAt")]
+    public DateTimeOffset ResetAt { get; set; }
+
+    [JsonPropertyName("createdAt")]
+    public DateTimeOffset CreatedAt { get; set; }
+
+    [JsonPropertyName("updatedAt")]
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 public class InboundSecurityConfig
@@ -362,10 +277,10 @@ public class InboundSecurityConfig
     public List<string> AllowedMimeTypes { get; set; } = new();
 
     [JsonPropertyName("createdAt")]
-    public string? CreatedAt { get; set; }
+    public DateTimeOffset? CreatedAt { get; set; }
 
     [JsonPropertyName("updatedAt")]
-    public string? UpdatedAt { get; set; }
+    public DateTimeOffset? UpdatedAt { get; set; }
 
     [JsonPropertyName("platform")]
     [JsonRequired]
@@ -378,28 +293,8 @@ public class InboundSecurityPlatform
     public long MaxAttachmentSizeCap { get; set; }
 }
 
-public class InboundListResponse
+public class InboundListResponse : ListResponse<InboundEmailSummary>
 {
-    [JsonPropertyName("items")]
-    public List<InboundEmailSummary> Items { get; set; } = new();
-
-    [JsonPropertyName("total")]
-    public int? Total { get; set; }
-
-    [JsonPropertyName("page")]
-    public int? Page { get; set; }
-
-    [JsonPropertyName("totalPages")]
-    public int? TotalPages { get; set; }
-
-    [JsonPropertyName("hasMore")]
-    public bool? HasMore { get; set; }
-
-    [JsonPropertyName("nextCursor")]
-    public string? NextCursor { get; set; }
-
-    [JsonPropertyName("prevCursor")]
-    public string? PrevCursor { get; set; }
 }
 
 public class InboundAttachmentDownload
@@ -410,11 +305,11 @@ public class InboundAttachmentDownload
     [JsonPropertyName("filename")]
     public string Filename { get; set; } = "";
 
-    [JsonPropertyName("mimeType")]
-    public string MimeType { get; set; } = "";
+    [JsonPropertyName("contentType")]
+    public string ContentType { get; set; } = "";
 }
 
-public class ListInboundParams : ListParams
+public sealed class ListInboundParams : SearchableParams
 {
     public InboundEmailStatus? Status { get; set; }
     public string? DomainId { get; set; }
@@ -423,8 +318,24 @@ public class ListInboundParams : ListParams
     public bool? IsVirus { get; set; }
 }
 
+public sealed class InboundStatsParams
+{
+    public string? DomainId { get; set; }
+}
+
 public class CreateInboundRouteRequest
 {
+    public CreateInboundRouteRequest()
+    {
+    }
+
+    public CreateInboundRouteRequest(string name, string pattern, string target)
+    {
+        Name = name;
+        Pattern = pattern;
+        Target = target;
+    }
+
     [JsonPropertyName("name")]
     public string Name { get; set; } = "";
 
@@ -461,6 +372,16 @@ public class UpdateInboundRouteRequest
 
 public class AddInboundBlocklistRequest
 {
+    public AddInboundBlocklistRequest()
+    {
+    }
+
+    public AddInboundBlocklistRequest(InboundBlocklistType type, string value)
+    {
+        Type = type;
+        Value = value;
+    }
+
     [JsonPropertyName("type")]
     public InboundBlocklistType Type { get; set; }
 
@@ -473,9 +394,14 @@ public class AddInboundBlocklistRequest
 
 public class UpdateInboundQuotaRequest
 {
+    public UpdateInboundQuotaRequest(int? monthlyEmailLimit)
+    {
+        MonthlyEmailLimit = monthlyEmailLimit;
+    }
+
     [JsonPropertyName("monthlyEmailLimit")]
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
-    public Optional<int?> MonthlyEmailLimit { get; set; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public int? MonthlyEmailLimit { get; set; }
 }
 
 public class UpdateInboundSecurityRequest
@@ -503,50 +429,10 @@ public class UpdateInboundSecurityRequest
     public List<string>? AllowedMimeTypes { get; set; }
 }
 
-public class InboundRoutesListResponse
+public class InboundRoutesListResponse : ListResponse<InboundRoute>
 {
-    [JsonPropertyName("items")]
-    public List<InboundRoute> Items { get; set; } = new();
-
-    [JsonPropertyName("total")]
-    public int? Total { get; set; }
-
-    [JsonPropertyName("page")]
-    public int? Page { get; set; }
-
-    [JsonPropertyName("totalPages")]
-    public int? TotalPages { get; set; }
-
-    [JsonPropertyName("hasMore")]
-    public bool? HasMore { get; set; }
-
-    [JsonPropertyName("nextCursor")]
-    public string? NextCursor { get; set; }
-
-    [JsonPropertyName("prevCursor")]
-    public string? PrevCursor { get; set; }
 }
 
-public class InboundBlocklistListResponse
+public class InboundBlocklistListResponse : ListResponse<InboundBlocklistEntry>
 {
-    [JsonPropertyName("items")]
-    public List<InboundBlocklistEntry> Items { get; set; } = new();
-
-    [JsonPropertyName("total")]
-    public int? Total { get; set; }
-
-    [JsonPropertyName("page")]
-    public int? Page { get; set; }
-
-    [JsonPropertyName("totalPages")]
-    public int? TotalPages { get; set; }
-
-    [JsonPropertyName("hasMore")]
-    public bool? HasMore { get; set; }
-
-    [JsonPropertyName("nextCursor")]
-    public string? NextCursor { get; set; }
-
-    [JsonPropertyName("prevCursor")]
-    public string? PrevCursor { get; set; }
 }

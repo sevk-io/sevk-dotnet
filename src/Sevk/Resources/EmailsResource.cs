@@ -9,95 +9,63 @@ public class EmailsResource
 
     public EmailsResource(SevkClient client) => _client = client;
 
-    /// <summary>Sends one transactional email. Attachments are limited to 10 files and 10 MB total.</summary>
-    public async Task<SendEmailResponse> SendAsync(SendEmailRequest req) =>
-        await SendAsync(req, null);
-
-    /// <summary>Sends one transactional email with optional retry idempotency.</summary>
-    public async Task<SendEmailResponse> SendAsync(SendEmailRequest req, SendOptions? options)
+    /// <summary>Sends an email.</summary>
+    public async Task<SendEmailResponse> SendAsync(SendEmailRequest request, SendOptions? options = null, CancellationToken cancellationToken = default)
     {
-        var wire = new SendEmailRequest
-        {
-            From = req.From,
-            To = req.To,
-            Subject = req.Subject,
-            Html = !string.IsNullOrEmpty(req.Markup) ? Renderer.Render(req.Markup) : req.Html,
-            Text = req.Text,
-            ReplyTo = req.ReplyTo,
-            Cc = req.Cc,
-            Bcc = req.Bcc,
-            Attachments = req.Attachments,
-            Tracking = req.Tracking,
-            Headers = req.Headers,
-            ScheduledAt = req.ScheduledAt
-        };
+        var wire = WithRenderedContent(new SendEmailRequest(request.From, request.To, request.Subject) { ScheduledAt = request.ScheduledAt }, request);
 
-        return await _client.PostAsync<SendEmailResponse>("/emails", wire, IdempotencyHeaders(options));
+        return await _client.PostAsync<SendEmailResponse>($"/emails", wire, IdempotencyHeaders.For(options?.IdempotencyKey), cancellationToken);
     }
 
-    /// <summary>Sends up to 100 transactional emails and returns per-item results.</summary>
-    public async Task<BulkEmailResponse> SendBulkAsync(BulkEmailRequest req) =>
-        await SendBulkAsync(req, null);
-
-    /// <summary>Sends a batch with optional retry idempotency.</summary>
-    public async Task<BulkEmailResponse> SendBulkAsync(BulkEmailRequest req, SendOptions? options)
+    /// <summary>Sends up to 100 emails in one request.</summary>
+    public async Task<SendBatchResponse> SendBatchAsync(SendEmailBatchRequest request, SendOptions? options = null, CancellationToken cancellationToken = default)
     {
-        if (req.Emails == null)
+        if (request.Emails == null)
         {
-            return await _client.PostAsync<BulkEmailResponse>("/emails/bulk", req, IdempotencyHeaders(options));
+            return await _client.PostAsync<SendBatchResponse>($"/emails/batch", request, IdempotencyHeaders.For(options?.IdempotencyKey), cancellationToken);
         }
 
-        var wire = new BulkEmailRequest();
+        var wire = new SendEmailBatchRequest(new List<SendEmailBatchItem>());
 
-        for (var index = 0; index < req.Emails.Count; index++)
+        for (var index = 0; index < request.Emails.Count; index++)
         {
-            var email = req.Emails[index];
+            var email = request.Emails[index];
             if (email == null)
             {
                 wire.Emails.Add(null!);
                 continue;
             }
 
-            var wireEmail = new BulkEmailItemRequest
-            {
-                From = email.From,
-                To = email.To,
-                Subject = email.Subject,
-                Html = !string.IsNullOrEmpty(email.Markup) ? Renderer.Render(email.Markup) : email.Html,
-                Text = email.Text,
-                ReplyTo = email.ReplyTo,
-                Cc = email.Cc,
-                Bcc = email.Bcc,
-                Attachments = email.Attachments,
-                Tracking = email.Tracking,
-                Headers = email.Headers
-            };
-            wire.Emails.Add(wireEmail);
+            wire.Emails.Add(WithRenderedContent(new SendEmailBatchItem(email.From, email.To, email.Subject), email));
         }
 
-        return await _client.PostAsync<BulkEmailResponse>("/emails/bulk", wire, IdempotencyHeaders(options));
+        return await _client.PostAsync<SendBatchResponse>($"/emails/batch", wire, IdempotencyHeaders.For(options?.IdempotencyKey), cancellationToken);
     }
 
-    /// <summary>Retrieves a sent email and its current delivery state.</summary>
-    public async Task<Email> GetAsync(string id) =>
-        await _client.GetAsync<Email>($"/emails/{id}");
-
-    /// <summary>moves an unattempted scheduled email to a new delivery time.</summary>
-    public async Task<ScheduledEmailMutationResponse> UpdateAsync(string id, UpdateScheduledEmailRequest req) =>
-        await _client.PatchAsync<ScheduledEmailMutationResponse>($"/emails/{id}", req);
-
-    /// <summary>cancels an unattempted scheduled email.</summary>
-    public async Task<ScheduledEmailMutationResponse> CancelAsync(string id) =>
-        await _client.PostAsync<ScheduledEmailMutationResponse>($"/emails/{id}/cancel");
-
-    private static IDictionary<string, string>? IdempotencyHeaders(SendOptions? options)
+    private static T WithRenderedContent<T>(T wire, EmailContent source) where T : EmailContent
     {
-        if (options == null || options.IdempotencyKey == null)
-        {
-            return null;
-        }
+        wire.Html = !string.IsNullOrEmpty(source.Markup) ? Renderer.Render(source.Markup) : source.Html;
+        wire.Text = source.Text;
+        wire.ReplyTo = source.ReplyTo;
+        wire.Cc = source.Cc;
+        wire.Bcc = source.Bcc;
+        wire.Attachments = source.Attachments;
+        wire.OpenTracking = source.OpenTracking;
+        wire.ClickTracking = source.ClickTracking;
+        wire.Headers = source.Headers;
 
-        return new Dictionary<string, string> { { "Idempotency-Key", options.IdempotencyKey! } };
+        return wire;
     }
 
+    /// <summary>Gets an email.</summary>
+    public async Task<Email> GetAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.GetAsync<Email>($"/emails/{id}", cancellationToken);
+
+    /// <summary>Reschedules a scheduled email.</summary>
+    public async Task<Email> UpdateAsync(string id, UpdateScheduledEmailRequest request, CancellationToken cancellationToken = default) =>
+        await _client.PutAsync<Email>($"/emails/{id}", request, cancellationToken);
+
+    /// <summary>Cancels a scheduled email.</summary>
+    public async Task<Email> CancelAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<Email>($"/emails/{id}/cancel", cancellationToken);
 }

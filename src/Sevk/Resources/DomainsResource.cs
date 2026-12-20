@@ -8,50 +8,48 @@ public class DomainsResource
 
     public DomainsResource(SevkClient client) => _client = client;
 
-    /// <summary>Lists sending domains, optionally filtered by verification state.</summary>
-    public async Task<DomainsResponse> ListAsync(ListDomainsParams? p = null)
+    /// <summary>Lists domains.</summary>
+    public async Task<DomainsResponse> ListAsync(ListDomainsParams? parameters = null, CancellationToken cancellationToken = default)
     {
-        var query = p is null
+        var query = parameters is null
             ? ""
             : new QueryParameters()
-                .AddPagination(p.Page, p.Limit, p.After, p.Before)
-                .Add("verified", p.Verified)
+                .AddPagination(parameters)
+                .Add("verified", parameters.Verified)
                 .Build();
 
-        return await _client.GetAsync<DomainsResponse>($"/domains{query}");
+        return await _client.GetAsync<DomainsResponse>($"/domains", query, cancellationToken);
     }
-    public async Task<DomainsResponse> ListAsync(bool verified) =>
-        await ListAsync(new ListDomainsParams { Verified = verified });
 
-    /// <summary>Retrieves a domain and its current verification state.</summary>
-    public async Task<DomainRead> GetAsync(string id) =>
-        await _client.GetAsync<DomainRead>($"/domains/{id}");
+    /// <summary>Gets a domain.</summary>
+    public async Task<DomainRead> GetAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.GetAsync<DomainRead>($"/domains/{id}", cancellationToken);
 
-    /// <summary>registers a domain; dns material requires domain:dns-read.</summary>
-    public async Task<DomainRead> CreateAsync(CreateDomainRequest req) =>
-        await _client.PostAsync<DomainRead>("/domains", req);
+    /// <summary>Adds a sending or receiving domain.</summary>
+    public async Task<DomainRead> CreateAsync(CreateDomainRequest request, CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<DomainRead>($"/domains", request, cancellationToken);
 
-    /// <summary>Updates domain sending, tracking, TLS, or inbound settings.</summary>
-    public async Task<DomainRead> UpdateAsync(string id, UpdateDomainRequest req) =>
-        await _client.PutAsync<DomainRead>($"/domains/{id}", req);
+    /// <summary>Updates a domain.</summary>
+    public async Task<DomainRead> UpdateAsync(string id, UpdateDomainRequest request, CancellationToken cancellationToken = default) =>
+        await _client.PutAsync<DomainRead>($"/domains/{id}", request, cancellationToken);
 
-    /// <summary>Deletes a domain after the API confirms it is safe to remove.</summary>
-    public async Task<DeleteResponse> DeleteAsync(string id) =>
-        await _client.DeleteAsync<DeleteResponse>($"/domains/{id}");
+    /// <summary>Deletes a domain.</summary>
+    public async Task<DeleteResponse> DeleteAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.DeleteAsync<DeleteResponse>($"/domains/{id}", cancellationToken);
 
-    /// <summary>Rechecks sending DNS records and returns the updated state.</summary>
-    public async Task<DomainRead> VerifyAsync(string id) =>
-        await _client.PostAsync<DomainRead>($"/domains/{id}/verify");
+    /// <summary>Verifies the sending DNS records of a domain.</summary>
+    public async Task<DomainRead> VerifyAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<DomainRead>($"/domains/{id}/verify", cancellationToken);
 
-    /// <summary>Checks inbound MX records and returns diagnostic details.</summary>
-    public async Task<InboundVerifyResult> VerifyInboundAsync(string id) =>
-        await _client.PostAsync<InboundVerifyResult>($"/domains/{id}/inbound/verify");
+    /// <summary>Verifies the inbound MX record and the ownership TXT record of a domain.</summary>
+    public async Task<InboundVerifyResult> VerifyInboundAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<InboundVerifyResult>($"/domains/{id}/inbound/verify", cancellationToken);
 
-    /// <summary>Returns DNS records required for sending and inbound mail.</summary>
-    public async Task<DnsRecordsResponse> DnsRecordsAsync(string id) =>
-        await _client.GetAsync<DnsRecordsResponse>($"/domains/{id}/dns-records");
+    /// <summary>Gets the DNS records a domain needs.</summary>
+    public async Task<DnsRecordsResponse> DnsRecordsAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.GetAsync<DnsRecordsResponse>($"/domains/{id}/dns-records", cancellationToken);
 
-    /// <summary>Lists region identifiers accepted when registering a domain.</summary>
-    public async Task<RegionsResponse> RegionsAsync() =>
-        await _client.GetAsync<RegionsResponse>("/domains/regions");
+    /// <summary>Lists the regions available for sending.</summary>
+    public async Task<RegionsResponse> RegionsAsync(CancellationToken cancellationToken = default) =>
+        await _client.GetAsync<RegionsResponse>($"/domains/regions", cancellationToken);
 }

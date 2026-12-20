@@ -4,6 +4,16 @@ namespace Sevk.Types;
 
 public class CreateWebhookRequest
 {
+    public CreateWebhookRequest()
+    {
+    }
+
+    public CreateWebhookRequest(string url, List<WebhookEventType> events)
+    {
+        Url = url;
+        Events = events;
+    }
+
     public string Url { get; set; } = "";
     public List<WebhookEventType> Events { get; set; } = new();
     public bool? Enabled { get; set; }
@@ -18,8 +28,7 @@ public class UpdateWebhookRequest
 
 public class WebhookEventsResponse
 {
-    public List<WebhookEventType> Items { get; set; } = new();
-    public Dictionary<string, WebhookEvent>? Events { get; set; }
+    public List<WebhookEvent> Items { get; set; } = new();
 }
 
 public class Webhook
@@ -28,42 +37,26 @@ public class Webhook
     public string Url { get; set; } = "";
     public List<WebhookEventType> Events { get; set; } = new();
     public bool Enabled { get; set; }
-    /// <summary>Masked placeholder (••••••••) outside the one-time create response.</summary>
-    public string? Secret { get; set; }
+    public bool HasSecret { get; set; }
     public int FailureCount { get; set; }
-    public string? LastFailureAt { get; set; }
-    public string? LastDeliveryAt { get; set; }
-    public string? DisabledAt { get; set; }
-    public string CreatedAt { get; set; } = "";
-    public string UpdatedAt { get; set; } = "";
+    public DateTimeOffset? LastFailureAt { get; set; }
+    public DateTimeOffset? LastDeliveryAt { get; set; }
+    public DateTimeOffset? DisabledAt { get; set; }
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
 
     [JsonPropertyName("projectId")]
     public string ProjectId { get; set; } = "";
 }
 
-/// <summary>One-time create response containing a usable whsec_ signing secret.</summary>
-public class CreatedWebhook
+public class CreatedWebhook : Webhook
 {
-    public string Id { get; set; } = "";
-    public string Url { get; set; } = "";
-    public List<WebhookEventType> Events { get; set; } = new();
-    public bool Enabled { get; set; }
     [JsonRequired]
     public string Secret { get; set; } = "";
-    public int FailureCount { get; set; }
-    public string? LastFailureAt { get; set; }
-    public string? LastDeliveryAt { get; set; }
-    public string? DisabledAt { get; set; }
-    public string CreatedAt { get; set; } = "";
-    public string UpdatedAt { get; set; } = "";
-
-    [JsonPropertyName("projectId")]
-    public string ProjectId { get; set; } = "";
 }
 
 public class WebhookListResponse : ListResponse<Webhook>
 {
-    public Dictionary<string, WebhookEvent>? AvailableEvents { get; set; }
 }
 
 public class WebhookTestResponse
@@ -83,7 +76,7 @@ public class RotateWebhookResponse
 
 public class WebhookEvent
 {
-    public string Name { get; set; } = "";
-    public string Description { get; set; } = "";
+    public WebhookEventType Name { get; set; }
     public WebhookEventCategory Category { get; set; }
+    public string Description { get; set; } = "";
 }

@@ -8,7 +8,7 @@ public class UsageResource
 
     public UsageResource(SevkClient client) => _client = client;
 
-    /// <summary>Returns current limits, resource counts, and email usage.</summary>
-    public async Task<ProjectUsage> GetAsync() =>
-        await _client.GetAsync<ProjectUsage>("/limits");
+    /// <summary>Gets the usage and limits of the project.</summary>
+    public async Task<ProjectUsage> GetAsync(CancellationToken cancellationToken = default) =>
+        await _client.GetAsync<ProjectUsage>($"/usage", cancellationToken);
 }

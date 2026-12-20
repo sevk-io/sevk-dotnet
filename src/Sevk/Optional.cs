@@ -6,22 +6,17 @@ namespace Sevk.Types;
 [JsonConverter(typeof(OptionalJsonConverterFactory))]
 public readonly struct Optional<T> : IEquatable<Optional<T>>
 {
-    /// <summary>Indicates whether the caller explicitly supplied this value.</summary>
     public bool IsSet { get; }
-    /// <summary>Gets the supplied value, including an explicitly supplied null.</summary>
     public T? Value { get; }
 
-    /// <summary>Marks a value as explicitly supplied for request serialization.</summary>
     public Optional(T? value)
     {
         IsSet = true;
         Value = value;
     }
 
-    /// <summary>Wraps an explicitly supplied value.</summary>
     public static implicit operator Optional<T>(T? value) => new(value);
 
-    /// <summary>Compares both presence and the wrapped value.</summary>
     public bool Equals(Optional<T> other) =>
         IsSet == other.IsSet && EqualityComparer<T?>.Default.Equals(Value, other.Value);
 

@@ -6,30 +6,19 @@ using System.Text.Json;
 
 namespace Sevk;
 
-/// <summary>
-/// Thrown when a webhook delivery fails verification.
-/// </summary>
 public class WebhookVerificationException : Exception
 {
     public WebhookVerificationException(string message) : base(message) { }
     public WebhookVerificationException(string message, Exception inner) : base(message, inner) { }
 }
 
-/// <summary>
-/// Verifier for sevk webhook deliveries.
-///
-/// sevk uses the Svix-compatible signature scheme (svix-id, svix-timestamp,
-/// svix-signature headers), so this helper or the official Svix .NET SDK can
-/// be used. sevk issues canonical whsec_ base64 secrets that can be passed
-/// directly to either verifier.
-/// </summary>
 public class WebhookVerifier
 {
     private const int ToleranceSeconds = 5 * 60;
 
     private readonly byte[] _key;
 
-    /// <summary>Prepares a verifier with the signing secret issued for a webhook.</summary>
+    /// <summary>Creates a verifier for a webhook signing secret.</summary>
     public WebhookVerifier(string secret)
     {
         if (string.IsNullOrEmpty(secret))
@@ -54,9 +43,7 @@ public class WebhookVerifier
         }
     }
 
-    /// <summary>
-    /// Verifies the delivery signature and timestamp, then parses its JSON payload.
-    /// </summary>
+    /// <summary>Verifies a webhook delivery and returns its event.</summary>
     public JsonDocument Verify(string payload, IDictionary<string, string?> headers)
     {
         var msgId = Lookup(headers, "svix-id");

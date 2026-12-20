@@ -2,54 +2,18 @@ using System.Collections.Generic;
 
 namespace Sevk.Markup;
 
-/// <summary>
-/// Font configuration for email
-/// </summary>
-public class FontConfig
-{
-    public string Id { get; set; } = "";
-    public string Name { get; set; } = "";
-    public string Url { get; set; } = "";
-}
-
-/// <summary>
-/// Head settings for email generation
-/// </summary>
-public class EmailHeadSettings
-{
-    public string Title { get; set; } = "";
-    public string PreviewText { get; set; } = "";
-    public string Styles { get; set; } = "";
-    public List<FontConfig> Fonts { get; set; } = new();
-    public string Lang { get; set; } = "";
-    public string Dir { get; set; } = "";
-}
-
-/// <summary>
-/// Parsed email content
-/// </summary>
-public class ParsedEmailContent
-{
-    public string Body { get; set; } = "";
-    public EmailHeadSettings HeadSettings { get; set; } = new();
-}
-
-/// <summary>
-/// sevk Markup Renderer - converts sevk markup to email-compatible HTML
-/// </summary>
 public static partial class Renderer
 {
-    /// <summary>
-    /// Converts sevk markup into complete, email-compatible HTML.
-    /// </summary>
+    /// <summary>Renders sevk markup to email HTML.</summary>
     public static string Render(string? markup, EmailHeadSettings? headSettings = null)
     {
-        var parsed = ParseEmailHTML(markup ?? "");
+        var parsed = ParseEmailHtml(markup ?? "");
         var settings = headSettings ?? parsed.HeadSettings;
         var contentToProcess = parsed.Body;
 
-        var normalized = NormalizeMarkup(contentToProcess);
-        var (processed, gapStyles) = ProcessMarkup(normalized);
+        var held = new List<HeldCodeBlock>();
+        var normalized = NormalizeMarkup(TagScanner.HoldCodeBlocks(contentToProcess, held));
+        var (processed, gapStyles) = ProcessMarkup(normalized, held);
 
         var gapStyleTag = !string.IsNullOrEmpty(gapStyles) ? $"<style type=\"text/css\">{gapStyles}</style>" : "";
         var titleTag = !string.IsNullOrEmpty(settings.Title) ? $"<title>{settings.Title}</title>" : "";

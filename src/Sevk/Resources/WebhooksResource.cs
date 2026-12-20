@@ -8,46 +8,47 @@ public class WebhooksResource
 
     public WebhooksResource(SevkClient client) => _client = client;
 
-    public async Task<RotateWebhookResponse> RotateAsync(string id) =>
-        await _client.PostAsync<RotateWebhookResponse>($"/webhooks/{id}/rotate");
+    /// <summary>Rotates the signing secret of a webhook.</summary>
+    public async Task<RotateWebhookResponse> RotateAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<RotateWebhookResponse>($"/webhooks/{id}/rotate", cancellationToken);
 
-    /// <summary>Lists configured webhooks and their recent delivery health.</summary>
-    public async Task<WebhookListResponse> ListAsync(PaginationParams? p = null)
+    /// <summary>Lists webhooks.</summary>
+    public async Task<WebhookListResponse> ListAsync(PaginationParams? parameters = null, CancellationToken cancellationToken = default)
     {
-        var query = p is null
+        var query = parameters is null
             ? ""
             : new QueryParameters()
-                .AddPagination(p)
+                .AddPagination(parameters)
                 .Build();
 
-        return await _client.GetAsync<WebhookListResponse>($"/webhooks{query}");
+        return await _client.GetAsync<WebhookListResponse>($"/webhooks", query, cancellationToken);
     }
 
-    /// <summary>Retrieves a webhook and its recent delivery state.</summary>
-    public async Task<Webhook> GetAsync(string id) =>
-        await _client.GetAsync<Webhook>($"/webhooks/{id}");
+    /// <summary>Gets a webhook.</summary>
+    public async Task<Webhook> GetAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.GetAsync<Webhook>($"/webhooks/{id}", cancellationToken);
 
-    /// <summary>Creates a webhook and returns its usable whsec_ signing secret exactly once.</summary>
-    public async Task<CreatedWebhook> CreateAsync(CreateWebhookRequest req)
+    /// <summary>Creates a webhook.</summary>
+    public async Task<CreatedWebhook> CreateAsync(CreateWebhookRequest request, CancellationToken cancellationToken = default)
     {
-        return await _client.PostAsync<CreatedWebhook>("/webhooks", req);
+        return await _client.PostAsync<CreatedWebhook>($"/webhooks", request, cancellationToken);
     }
 
-    /// <summary>Updates a webhook while preserving omitted fields.</summary>
-    public async Task<Webhook> UpdateAsync(string id, UpdateWebhookRequest req)
+    /// <summary>Updates a webhook.</summary>
+    public async Task<Webhook> UpdateAsync(string id, UpdateWebhookRequest request, CancellationToken cancellationToken = default)
     {
-        return await _client.PutAsync<Webhook>($"/webhooks/{id}", req);
+        return await _client.PutAsync<Webhook>($"/webhooks/{id}", request, cancellationToken);
     }
 
-    /// <summary>Deletes a webhook and stops future deliveries to its URL.</summary>
-    public async Task<DeleteResponse> DeleteAsync(string id) =>
-        await _client.DeleteAsync<DeleteResponse>($"/webhooks/{id}");
+    /// <summary>Deletes a webhook.</summary>
+    public async Task<DeleteResponse> DeleteAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.DeleteAsync<DeleteResponse>($"/webhooks/{id}", cancellationToken);
 
-    /// <summary>Sends a test event and returns the delivery result.</summary>
-    public async Task<WebhookTestResponse> TestAsync(string id) =>
-        await _client.PostAsync<WebhookTestResponse>($"/webhooks/{id}/test");
+    /// <summary>Sends a test delivery to a webhook.</summary>
+    public async Task<WebhookTestResponse> TestAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<WebhookTestResponse>($"/webhooks/{id}/test", cancellationToken);
 
-    /// <summary>Lists event names that can be assigned to a webhook.</summary>
-    public async Task<WebhookEventsResponse> EventsAsync() =>
-        await _client.GetAsync<WebhookEventsResponse>("/webhooks/events");
+    /// <summary>Lists the event types a webhook can subscribe to.</summary>
+    public async Task<WebhookEventsResponse> EventsAsync(CancellationToken cancellationToken = default) =>
+        await _client.GetAsync<WebhookEventsResponse>($"/webhooks/events", cancellationToken);
 }

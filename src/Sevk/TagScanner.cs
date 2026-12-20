@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 
@@ -5,9 +6,77 @@ namespace Sevk.Markup;
 
 internal static class TagScanner
 {
-    private static readonly Regex DivOpen = new("<div", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex DivClose = new("</div>", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex HiddenStyle = new(@"style=[""'][^""']*display:\s*none", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    private static readonly Regex DivOpen = OpeningPattern("div");
+    private static readonly Regex DivClose = ClosingPattern("div");
+    private static readonly Regex HiddenStyle = new(@"style=[""'][^""']*display:\s*none", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex CodeBlockOpen = OpeningPattern("codeblock");
+    private static readonly Regex CodeBlockClose = ClosingPattern("codeblock");
+    private static readonly Regex HeldMark = new("\u007F(?:\u007F|([0-9]+)\u007F)", RegexOptions.Compiled);
+
+    public static string HoldCodeBlocks(string text, List<HeldCodeBlock> held)
+    {
+        var output = new StringBuilder();
+        var lastIndex = 0;
+
+        while (true)
+        {
+            var opening = CodeBlockOpen.Match(text, lastIndex);
+            if (!opening.Success)
+            {
+                break;
+            }
+            var open = opening.Index;
+            var closingBracket = FindTagEnd(text, open + 10);
+            if (closingBracket == -1)
+            {
+                break;
+            }
+            var closing = CodeBlockClose.Match(text, closingBracket + 1);
+            if (!closing.Success)
+            {
+                break;
+            }
+            var end = closing.Index + closing.Length;
+
+            output.Append(text.Substring(lastIndex, open - lastIndex).Replace("\u007F", "\u007F\u007F"));
+            output.Append('\u007F').Append(held.Count).Append('\u007F');
+            held.Add(new HeldCodeBlock(
+                text.Substring(open, end - open),
+                text.Substring(open + 10, closingBracket - open - 10),
+                text.Substring(closingBracket + 1, closing.Index - closingBracket - 1)));
+            lastIndex = end;
+        }
+
+        return output.Append(text.Substring(lastIndex).Replace("\u007F", "\u007F\u007F")).ToString();
+    }
+
+    public static string ReleaseCodeBlocks(string text, List<HeldCodeBlock> held, Func<HeldCodeBlock, int, string> render)
+    {
+        var output = new StringBuilder();
+        var lastIndex = 0;
+
+        foreach (Match mark in HeldMark.Matches(text))
+        {
+            output.Append(text, lastIndex, mark.Index - lastIndex);
+            lastIndex = mark.Index + mark.Length;
+
+            if (!mark.Groups[1].Success)
+            {
+                output.Append('\u007F');
+                continue;
+            }
+
+            var known = int.TryParse(mark.Groups[1].ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var index) && index < held.Count;
+            output.Append(known ? render(held[index], output.Length) : mark.Value);
+        }
+
+        return output.Append(text, lastIndex, text.Length - lastIndex).ToString();
+    }
+
+    public static string WrittenCodeBlocks(string text, List<HeldCodeBlock> held)
+    {
+        return ReleaseCodeBlocks(text, held, (block, _) => block.Source);
+    }
 
     public static string ReplaceSelfClosing(string source, string tag, bool selfCloseOnly, Func<string, string> processor)
     {
@@ -25,7 +94,7 @@ internal static class TagScanner
                 break;
             }
             var open = match.Index;
-            var closingBracket = source.IndexOf('>', open + nameLength);
+            var closingBracket = FindTagEnd(source, open + nameLength);
             if (closingBracket == -1)
             {
                 break;
@@ -52,7 +121,7 @@ internal static class TagScanner
         {
             return null;
         }
-        var closingBracket = source.IndexOf('>', opening.Index + tag.Length + 1);
+        var closingBracket = FindTagEnd(source, opening.Index + tag.Length + 1);
         if (closingBracket == -1)
         {
             return null;
@@ -79,7 +148,7 @@ internal static class TagScanner
             {
                 break;
             }
-            var closingBracket = source.IndexOf('>', match.Index + tag.Length + 1);
+            var closingBracket = FindTagEnd(source, match.Index + tag.Length + 1);
             if (closingBracket == -1)
             {
                 break;
@@ -111,7 +180,7 @@ internal static class TagScanner
             {
                 break;
             }
-            var closingBracket = source.IndexOf('>', match.Index + tag.Length + 1);
+            var closingBracket = FindTagEnd(source, match.Index + tag.Length + 1);
             if (closingBracket == -1)
             {
                 break;
@@ -142,7 +211,7 @@ internal static class TagScanner
             {
                 break;
             }
-            var closingBracket = source.IndexOf('>', match.Index + tag.Length + 1);
+            var closingBracket = FindTagEnd(source, match.Index + tag.Length + 1);
             if (closingBracket == -1)
             {
                 break;
@@ -166,7 +235,7 @@ internal static class TagScanner
                 return null;
             }
             var open = opening.Index;
-            var closingBracket = html.IndexOf('>', open + 4);
+            var closingBracket = FindTagEnd(html, open + 4);
             if (closingBracket == -1)
             {
                 return null;
@@ -186,13 +255,52 @@ internal static class TagScanner
         return null;
     }
 
-    private static Regex OpeningPattern(string tag)
+    public static int FindTagEnd(string source, int from)
     {
-        return new Regex("<" + Regex.Escape(tag), RegexOptions.IgnoreCase);
+        var quote = '\0';
+
+        for (var index = from; index < source.Length; index++)
+        {
+            var current = source[index];
+
+            if (quote != '\0')
+            {
+                if (current == '<')
+                {
+                    break;
+                }
+                if (current == quote)
+                {
+                    quote = '\0';
+                }
+            }
+            else if ((current == '"' || current == '\'') && source[index - 1] == '=')
+            {
+                quote = current;
+            }
+            else if (current == '>')
+            {
+                return index;
+            }
+        }
+
+        return source.IndexOf('>', from);
     }
 
-    private static Regex ClosingPattern(string tag)
+    public static Regex OpeningPattern(string tag)
     {
-        return new Regex("</" + Regex.Escape(tag) + ">", RegexOptions.IgnoreCase);
+        return new Regex("<" + AsciiName(tag) + @"(?=[ \t\n\r\f/>])");
+    }
+
+    public static Regex ClosingPattern(string tag)
+    {
+        return new Regex("</" + AsciiName(tag) + ">");
+    }
+
+    private static string AsciiName(string tag)
+    {
+        return string.Concat(tag.Select(letter => letter is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z')
+            ? $"[{char.ToLowerInvariant(letter)}{char.ToUpperInvariant(letter)}]"
+            : Regex.Escape(letter.ToString())));
     }
 }

@@ -8,23 +8,23 @@ public class OutboundResource
 
     public OutboundResource(SevkClient client) => _client = client;
 
-    /// <summary>Returns outbound quota settings and current usage counters.</summary>
-    public async Task<OutboundQuota> GetQuotaAsync() =>
-        await _client.GetAsync<OutboundQuota>("/outbound-settings/quota");
+    /// <summary>Gets the outbound quota.</summary>
+    public async Task<OutboundQuota> GetQuotaAsync(CancellationToken cancellationToken = default) =>
+        await _client.GetAsync<OutboundQuota>($"/outbound-settings/quota", cancellationToken);
 
-    /// <summary>Updates the monthly cap and clears a cap-exhausted pause when possible.</summary>
-    public async Task<OutboundQuota> UpdateQuotaAsync(UpdateOutboundQuotaRequest req) =>
-        await _client.PutAsync<OutboundQuota>("/outbound-settings/quota", req);
+    /// <summary>Sets the outbound monthly limit.</summary>
+    public async Task<OutboundQuota> UpdateQuotaAsync(UpdateOutboundQuotaRequest request, CancellationToken cancellationToken = default) =>
+        await _client.PutAsync<OutboundQuota>($"/outbound-settings/quota", request, cancellationToken);
 
-    /// <summary>Clears an outbound pause while preserving usage and the configured cap.</summary>
-    public async Task<OutboundQuota> ResetQuotaAsync() =>
-        await _client.PostAsync<OutboundQuota>("/outbound-settings/quota/reset");
+    /// <summary>Resumes sending after a pause.</summary>
+    public async Task<OutboundQuota> ResumeQuotaAsync(CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<OutboundQuota>($"/outbound-settings/quota/resume", cancellationToken);
 
-    /// <summary>Resets custom-limit usage while preserving the cap and monthly usage.</summary>
-    public async Task<OutboundQuota> ResetLimitAsync() =>
-        await _client.PostAsync<OutboundQuota>("/outbound-settings/quota/reset-limit");
+    /// <summary>Resets the usage counted against the custom limit.</summary>
+    public async Task<OutboundQuota> ResetLimitAsync(CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<OutboundQuota>($"/outbound-settings/quota/reset-limit", cancellationToken);
 
-    /// <summary>Pauses transactional sending until the quota is reset.</summary>
-    public async Task<OutboundQuota> PauseQuotaAsync() =>
-        await _client.PostAsync<OutboundQuota>("/outbound-settings/quota/pause");
+    /// <summary>Pauses transactional sending.</summary>
+    public async Task<OutboundQuota> PauseQuotaAsync(CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<OutboundQuota>($"/outbound-settings/quota/pause", cancellationToken);
 }

@@ -2,11 +2,8 @@ using System.Text.Json.Serialization;
 
 namespace Sevk.Types;
 
-public class OutboundQuota
+public abstract class OutboundAllowance
 {
-    [JsonPropertyName("projectId")]
-    public string ProjectId { get; set; } = "";
-
     [JsonPropertyName("monthlyEmailLimit")]
     public int? MonthlyEmailLimit { get; set; }
 
@@ -25,36 +22,44 @@ public class OutboundQuota
     [JsonPropertyName("monthlyRemaining")]
     public int? MonthlyRemaining { get; set; }
 
-    [JsonPropertyName("freeMonthlyEmails")]
-    public int? FreeMonthlyEmails { get; set; }
-
-    [JsonPropertyName("freeEmailsUsed")]
-    public int FreeEmailsUsed { get; set; }
-
     [JsonPropertyName("rateLimit")]
     public int? RateLimit { get; set; }
 
-    [JsonPropertyName("emailPrice")]
-    public double EmailPrice { get; set; }
-
-    [JsonPropertyName("resetAt")]
-    public string ResetAt { get; set; } = "";
+    [JsonPropertyName("freeEmails")]
+    public FreeAllowance FreeEmails { get; set; } = new();
 
     [JsonPropertyName("pausedAt")]
-    public string? PausedAt { get; set; }
+    public DateTimeOffset? PausedAt { get; set; }
 
     [JsonPropertyName("pausedReason")]
     public string? PausedReason { get; set; }
+}
+
+public class OutboundQuota : OutboundAllowance
+{
+    [JsonPropertyName("projectId")]
+    public string ProjectId { get; set; } = "";
+
+    [JsonPropertyName("emailPrice")]
+    public string EmailPrice { get; set; } = "";
+
+    [JsonPropertyName("resetAt")]
+    public DateTimeOffset ResetAt { get; set; }
 
     [JsonPropertyName("createdAt")]
-    public string CreatedAt { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
 
     [JsonPropertyName("updatedAt")]
-    public string UpdatedAt { get; set; } = "";
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
 public class UpdateOutboundQuotaRequest
 {
+    public UpdateOutboundQuotaRequest(int? monthlyEmailLimit)
+    {
+        MonthlyEmailLimit = monthlyEmailLimit;
+    }
+
     [JsonPropertyName("monthlyEmailLimit")]
     [JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public int? MonthlyEmailLimit { get; set; }

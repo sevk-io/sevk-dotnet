@@ -2,10 +2,10 @@ using System.Text.Json.Serialization;
 
 namespace Sevk.Types;
 
-public class FreeEmailsBucket
+public class FreeAllowance
 {
-    [JsonPropertyName("current")]
-    public int Current { get; set; }
+    [JsonPropertyName("used")]
+    public int Used { get; set; }
 
     [JsonPropertyName("limit")]
     public int? Limit { get; set; }
@@ -14,91 +14,58 @@ public class FreeEmailsBucket
     public int Remaining { get; set; }
 }
 
-public class InboundUsage
+public class InboundUsage : InboundAllowance
 {
     [JsonPropertyName("emailsCount")]
     public int EmailsCount { get; set; }
 
-    [JsonPropertyName("monthlyEmailLimit")]
-    public int? MonthlyEmailLimit { get; set; }
-
-    [JsonPropertyName("monthlyEmailsUsed")]
-    public int MonthlyEmailsUsed { get; set; }
-
-    [JsonPropertyName("monthlyRemaining")]
-    public int? MonthlyRemaining { get; set; }
-
-    [JsonPropertyName("freeEmails")]
-    public FreeEmailsBucket FreeEmails { get; set; } = new();
-
     [JsonPropertyName("resetAt")]
-    public string? ResetAt { get; set; }
-
-    [JsonPropertyName("pausedAt")]
-    public string? PausedAt { get; set; }
-
-    [JsonPropertyName("pausedReason")]
-    public string? PausedReason { get; set; }
+    public DateTimeOffset? ResetAt { get; set; }
 }
 
-public class OutboundUsage
+public class OutboundUsage : OutboundAllowance
 {
+    [JsonPropertyName("resetAt")]
+    public DateTimeOffset? ResetAt { get; set; }
+}
+
+public class AutomationUsage
+{
+    [JsonPropertyName("activeWorkflowCount")]
+    public int ActiveWorkflowCount { get; set; }
+
+    [JsonPropertyName("activeWorkflowLimit")]
+    public int? ActiveWorkflowLimit { get; set; }
+
+    [JsonPropertyName("workflowStepLimit")]
+    public int WorkflowStepLimit { get; set; }
+
     [JsonPropertyName("monthlyEmailLimit")]
     public int? MonthlyEmailLimit { get; set; }
-
-    [JsonPropertyName("adminMonthlyEmailLimit")]
-    public int? AdminMonthlyEmailLimit { get; set; }
-
-    [JsonPropertyName("effectiveMonthlyEmailLimit")]
-    public int? EffectiveMonthlyEmailLimit { get; set; }
 
     [JsonPropertyName("monthlyEmailsUsed")]
     public int MonthlyEmailsUsed { get; set; }
 
-    [JsonPropertyName("limitEmailsUsed")]
-    public int LimitEmailsUsed { get; set; }
+    [JsonPropertyName("freeRuns")]
+    public FreeAllowance FreeRuns { get; set; } = new();
 
-    [JsonPropertyName("monthlyRemaining")]
-    public int? MonthlyRemaining { get; set; }
+    [JsonPropertyName("paidRunsUsed")]
+    public int PaidRunsUsed { get; set; }
 
-    [JsonPropertyName("rateLimit")]
-    public int? RateLimit { get; set; }
+    [JsonPropertyName("dailyEventLimit")]
+    public int? DailyEventLimit { get; set; }
 
-    [JsonPropertyName("freeEmails")]
-    public FreeEmailsBucket FreeEmails { get; set; } = new();
+    [JsonPropertyName("dailyEventsUsed")]
+    public int? DailyEventsUsed { get; set; }
 
-    [JsonPropertyName("resetAt")]
-    public string? ResetAt { get; set; }
-
-    [JsonPropertyName("pausedAt")]
-    public string? PausedAt { get; set; }
-
-    [JsonPropertyName("pausedReason")]
-    public string? PausedReason { get; set; }
+    [JsonPropertyName("contactDailyEmailLimit")]
+    public int? ContactDailyEmailLimit { get; set; }
 }
 
 public class ProjectUsage
 {
-    public string Id { get; set; } = "";
-    public string Name { get; set; } = "";
-    public string? Balance { get; set; }
-
-    public string? OutboundEmailPrice { get; set; }
-
-    [JsonPropertyName("inboundEmailPrice")]
-    public string? InboundEmailPrice { get; set; }
-
-    [JsonPropertyName("monthlyOutboundEmailLimit")]
-    public int? MonthlyOutboundEmailLimit { get; set; }
-
-    [JsonPropertyName("outboundRateLimit")]
-    public int? OutboundRateLimit { get; set; }
-
-    [JsonPropertyName("freeMonthlyOutboundEmails")]
-    public int? FreeMonthlyOutboundEmails { get; set; }
-
-    [JsonPropertyName("freeMonthlyInboundEmails")]
-    public int? FreeMonthlyInboundEmails { get; set; }
+    public string ProjectId { get; set; } = "";
+    public string ProjectName { get; set; } = "";
 
     public int? AudienceLimit { get; set; }
     public int? ContactLimit { get; set; }
@@ -125,4 +92,7 @@ public class ProjectUsage
 
     [JsonPropertyName("outbound")]
     public OutboundUsage Outbound { get; set; } = new();
+
+    [JsonPropertyName("automation")]
+    public AutomationUsage Automation { get; set; } = new();
 }

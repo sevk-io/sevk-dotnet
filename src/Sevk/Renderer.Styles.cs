@@ -4,7 +4,7 @@ namespace Sevk.Markup;
 
 public static partial class Renderer
 {
-    private static Dictionary<string, string> ParseAttributes(string attrsStr)
+    private static Dictionary<string, string> ParseAttributes(string attrsStr, bool raw = false)
     {
         var attrs = new Dictionary<string, string>();
         var re = new Regex(@"([\w-]+)=(?:""([^""]*)""|'([^']*)')");
@@ -12,7 +12,9 @@ public static partial class Renderer
 
         foreach (Match match in matches)
         {
-            attrs[match.Groups[1].Value] = match.Groups[2].Success ? match.Groups[2].Value : match.Groups[3].Value;
+            var value = match.Groups[2].Success ? match.Groups[2].Value : match.Groups[3].Value;
+
+            attrs[match.Groups[1].Value] = raw ? value : value.Replace("\"", "&quot;");
         }
 
         return attrs;
@@ -31,8 +33,7 @@ public static partial class Renderer
         if (attrs.TryGetValue("background-color", out var bgColor))
             style["background-color"] = bgColor;
 
-        // Background image group lives between background-color and font-size to
-        // match the reference extractStyleAttributes insertion order.
+        // the emitted property order is part of the output, background image goes before font-size
         var hasBgImage = attrs.TryGetValue("background-image", out var backgroundImage);
 
         if (hasBgImage)
@@ -118,7 +119,7 @@ public static partial class Renderer
         if (attrs.TryGetValue("margin-left", out var ml))
             style["margin-left"] = ml;
 
-        // Borders cascade: shorthand -> per-property -> per-side (most specific last)
+        // border properties go from shorthand to per side so the most specific one wins
         if (attrs.TryGetValue("border", out var border))
             style["border"] = border;
 
@@ -157,6 +158,9 @@ public static partial class Renderer
 
         if (attrs.TryGetValue("border-bottom-right-radius", out var bbrr))
             style["border-bottom-right-radius"] = bbrr;
+
+        if (attrs.TryGetValue("vertical-align", out var verticalAlign))
+            style["vertical-align"] = verticalAlign;
 
         return style;
     }

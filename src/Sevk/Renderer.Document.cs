@@ -5,12 +5,14 @@ namespace Sevk.Markup;
 
 public static partial class Renderer
 {
+    private static readonly Regex LinkWithHref = new(@"<[lL][iI][nN][kK]([ \t\n\r\f]+(?:[\w-]+=(?:""[^""]*""|'[^']*')\s+)*)[hH][rR][eE][fF]=", RegexOptions.Compiled);
+
     private static string NormalizeMarkup(string content)
     {
         var result = content;
 
-        result = Regex.Replace(result, @"<link(\s+(?:[\w-]+=(?:""[^""]*""|'[^']*')\s+)*)href=", "<sevk-link${1}href=", RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"</link>", "</sevk-link>", RegexOptions.IgnoreCase);
+        result = LinkWithHref.Replace(result, "<sevk-link${1}href=");
+        result = TagScanner.ClosingPattern("link").Replace(result, "</sevk-link>");
 
         if (!result.Contains("<sevk-email") && !result.Contains("<email") && !result.Contains("<mail"))
         {
@@ -32,17 +34,50 @@ public static partial class Renderer
         return string.Join("\n", links);
     }
 
-    /// <summary>
-    /// Separates a markup document's body from its email head settings.
-    /// </summary>
-    public static ParsedEmailContent ParseEmailHTML(string content)
+    /// <summary>Splits markup into its body and head settings.</summary>
+    public static ParsedEmailContent ParseEmailHtml(string content)
     {
-        if (Regex.IsMatch(content, @"<(?:email|mail)[\s>]", RegexOptions.IgnoreCase))
+        var held = new List<HeldCodeBlock>();
+        var text = TagScanner.HoldCodeBlocks(content, held);
+        var parsed = TagScanner.OpeningPattern("email").IsMatch(text) || TagScanner.OpeningPattern("mail").IsMatch(text)
+            ? ParseSevkMarkup(text)
+            : ParseHtmlDocument(text);
+        var headSettings = parsed.HeadSettings;
+
+        parsed.Body = TagScanner.WrittenCodeBlocks(parsed.Body, held);
+        headSettings.Title = TagScanner.WrittenCodeBlocks(headSettings.Title, held);
+        headSettings.PreviewText = TagScanner.WrittenCodeBlocks(headSettings.PreviewText, held);
+        headSettings.Styles = TagScanner.WrittenCodeBlocks(headSettings.Styles, held);
+        headSettings.Lang = TagScanner.WrittenCodeBlocks(headSettings.Lang, held);
+        headSettings.Dir = TagScanner.WrittenCodeBlocks(headSettings.Dir, held);
+
+        foreach (var font in headSettings.Fonts)
         {
-            return ParseSevkMarkup(content);
+            font.Name = TagScanner.WrittenCodeBlocks(font.Name, held);
+            font.Url = TagScanner.WrittenCodeBlocks(font.Url, held);
         }
 
-        return ParseHtmlDocument(content);
+        return parsed;
+    }
+
+    private static void ReadRootLanguage(List<string> rootAttributes, EmailHeadSettings headSettings)
+    {
+        if (rootAttributes.Count == 0)
+        {
+            return;
+        }
+
+        var langMatch = Regex.Match(rootAttributes[0], @"(^|[ \t\n\r\f])lang=[""']([^""']*)[""']", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var dirMatch = Regex.Match(rootAttributes[0], @"(^|[ \t\n\r\f])dir=[""']([^""']*)[""']", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        if (langMatch.Success)
+        {
+            headSettings.Lang = langMatch.Groups[2].Value;
+        }
+        if (dirMatch.Success)
+        {
+            headSettings.Dir = dirMatch.Groups[2].Value;
+        }
     }
 
     private static ParsedEmailContent ParseHtmlDocument(string content)
@@ -52,10 +87,11 @@ public static partial class Renderer
             Title = (TagScanner.GetFirstTagContent(content, "title") ?? "").Trim(),
             Styles = string.Join("\n", TagScanner.GetAllTagContents(content, "style")),
         };
+        ReadRootLanguage(TagScanner.GetTagAttributes(content, "html"), headSettings);
 
         foreach (var attributes in TagScanner.GetTagAttributes(content, "link"))
         {
-            var hrefMatch = Regex.Match(attributes, @"href=[""']([^""']*)[""']", RegexOptions.IgnoreCase);
+            var hrefMatch = Regex.Match(attributes, @"href=[""']([^""']*)[""']", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             if (!hrefMatch.Success || !hrefMatch.Groups[1].Value.ToLowerInvariant().Contains("fonts"))
             {
                 continue;
@@ -93,31 +129,20 @@ public static partial class Renderer
         {
             rootAttributes = TagScanner.GetTagAttributes(content, "mail");
         }
-        if (rootAttributes.Count > 0)
-        {
-            var langMatch = Regex.Match(rootAttributes[0], @"lang=[""']([^""']*)[""']", RegexOptions.IgnoreCase);
-            var dirMatch = Regex.Match(rootAttributes[0], @"dir=[""']([^""']*)[""']", RegexOptions.IgnoreCase);
-
-            if (langMatch.Success)
-            {
-                headSettings.Lang = langMatch.Groups[1].Value;
-            }
-            if (dirMatch.Success)
-            {
-                headSettings.Dir = dirMatch.Groups[1].Value;
-            }
-        }
+        ReadRootLanguage(rootAttributes, headSettings);
 
         headSettings.Title = (TagScanner.GetFirstTagContent(content, "title") ?? "").Trim();
         headSettings.PreviewText = (TagScanner.GetFirstTagContent(content, "preview") ?? "").Trim();
-        headSettings.Styles = (TagScanner.GetFirstTagContent(content, "style") ?? "").Trim();
+        headSettings.Styles = string.Join("\n", TagScanner.GetAllTagContents(content, "style")
+            .Select(style => style.Trim())
+            .Where(style => style.Length > 0));
 
         var seenFontUrls = new HashSet<string>();
 
         foreach (var attributes in TagScanner.GetTagAttributes(content, "font"))
         {
-            var nameMatch = Regex.Match(attributes, @"name=[""']([^""']*)[""']", RegexOptions.IgnoreCase);
-            var urlMatch = Regex.Match(attributes, @"url=[""']([^""']*)[""']", RegexOptions.IgnoreCase);
+            var nameMatch = Regex.Match(attributes, @"name=[""']([^""']*)[""']", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            var urlMatch = Regex.Match(attributes, @"url=[""']([^""']*)[""']", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             if (!nameMatch.Success || !urlMatch.Success || !seenFontUrls.Add(urlMatch.Groups[1].Value))
             {
                 continue;
@@ -136,12 +161,12 @@ public static partial class Renderer
         if (body.Length == 0)
         {
             var stripped = TagScanner.ReplaceSelfClosing(content, "email", false, _ => "");
-            stripped = Regex.Replace(TagScanner.ReplaceSelfClosing(stripped, "mail", false, _ => ""), @"</(?:email|mail)>", "", RegexOptions.IgnoreCase);
+            stripped = Regex.Replace(TagScanner.ReplaceSelfClosing(stripped, "mail", false, _ => ""), @"</(?:email|mail)>", "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
             foreach (var tag in new[] { "head", "title", "preview", "style" })
             {
                 stripped = TagScanner.StripTagPairs(stripped, tag);
             }
-            body = Regex.Replace(TagScanner.ReplaceSelfClosing(stripped, "font", false, _ => ""), @"</font>", "", RegexOptions.IgnoreCase).Trim();
+            body = Regex.Replace(TagScanner.ReplaceSelfClosing(stripped, "font", false, _ => ""), @"</font>", "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant).Trim();
         }
 
         return new ParsedEmailContent { Body = body, HeadSettings = headSettings };

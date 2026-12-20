@@ -8,38 +8,38 @@ public class TemplatesResource
 
     public TemplatesResource(SevkClient client) => _client = client;
 
-    /// <summary>Lists reusable email templates with optional pagination and search.</summary>
-    public async Task<ListResponse<Template>> ListAsync(ListParams? p = null)
+    /// <summary>Lists templates.</summary>
+    public async Task<ListResponse<Template>> ListAsync(ListParams? parameters = null, CancellationToken cancellationToken = default)
     {
-        if (p == null)
+        if (parameters == null)
         {
-            return await _client.GetAsync<ListResponse<Template>>("/templates");
+            return await _client.GetAsync<ListResponse<Template>>($"/templates", cancellationToken);
         }
 
         var query = new QueryParameters()
-            .AddPagination(p)
+            .AddPagination(parameters)
             .Build(includeQuestionMarkWhenEmpty: true);
 
-        return await _client.GetAsync<ListResponse<Template>>($"/templates{query}");
+        return await _client.GetAsync<ListResponse<Template>>($"/templates", query, cancellationToken);
     }
 
-    /// <summary>Retrieves a template by id.</summary>
-    public async Task<Template> GetAsync(string id) =>
-        await _client.GetAsync<Template>($"/templates/{id}");
+    /// <summary>Gets a template.</summary>
+    public async Task<Template> GetAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.GetAsync<Template>($"/templates/{id}", cancellationToken);
 
-    /// <summary>Creates a reusable email template.</summary>
-    public async Task<Template> CreateAsync(CreateTemplateRequest req) =>
-        await _client.PostAsync<Template>("/templates", req);
+    /// <summary>Creates a template.</summary>
+    public async Task<Template> CreateAsync(CreateTemplateRequest request, CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<Template>($"/templates", request, cancellationToken);
 
-    /// <summary>Updates a template while preserving omitted fields.</summary>
-    public async Task<Template> UpdateAsync(string id, UpdateTemplateRequest req) =>
-        await _client.PutAsync<Template>($"/templates/{id}", req);
+    /// <summary>Updates a template.</summary>
+    public async Task<Template> UpdateAsync(string id, UpdateTemplateRequest request, CancellationToken cancellationToken = default) =>
+        await _client.PutAsync<Template>($"/templates/{id}", request, cancellationToken);
 
-    /// <summary>Creates an independent copy of a template for further editing.</summary>
-    public async Task<Template> DuplicateAsync(string id) =>
-        await _client.PostAsync<Template>($"/templates/{id}/duplicate");
+    /// <summary>Duplicates a template.</summary>
+    public async Task<Template> DuplicateAsync(string id, DuplicateTemplateRequest? request = null, CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<Template>($"/templates/{id}/duplicate", request, cancellationToken);
 
-    /// <summary>Deletes a template without affecting email already sent from it.</summary>
-    public async Task<DeleteResponse> DeleteAsync(string id) =>
-        await _client.DeleteAsync<DeleteResponse>($"/templates/{id}");
+    /// <summary>Deletes a template.</summary>
+    public async Task<DeleteResponse> DeleteAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.DeleteAsync<DeleteResponse>($"/templates/{id}", cancellationToken);
 }

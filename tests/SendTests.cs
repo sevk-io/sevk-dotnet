@@ -18,15 +18,12 @@ public class SendTests
 
         var baseUrl = Environment.GetEnvironmentVariable("SEVK_BASE_URL");
         using var client = new SevkClient(apiKey, string.IsNullOrEmpty(baseUrl) ? null : new SevkOptions { BaseUrl = baseUrl });
-        var response = await client.Emails.SendAsync(new SendEmailRequest
+        var response = await client.Emails.SendAsync(new SendEmailRequest(from!, to!, "sevk SDK send test")
         {
-            From = from,
-            To = to,
-            Subject = "Sevk SDK send test",
-            Markup = "<section><paragraph>Hello from the Sevk .NET SDK</paragraph></section>"
+            Markup = "<section><paragraph>Hello from the sevk .NET SDK</paragraph></section>"
         });
 
-        var single = Assert.IsType<SingleEmailResponse>(response);
-        Assert.NotEmpty(single.Id);
+        Assert.Single(response.Ids);
+        Assert.NotEmpty(response.Ids[0]);
     }
 }

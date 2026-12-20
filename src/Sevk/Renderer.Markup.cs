@@ -5,39 +5,36 @@ namespace Sevk.Markup;
 
 public static partial class Renderer
 {
-    private static (string Body, string GapStyles) ProcessMarkup(string content)
+    private static (string Body, string GapStyles) ProcessMarkup(string content, List<HeldCodeBlock> held)
     {
         AssertMarkupDepth(content);
         var budget = new RenderBudget();
         var gapRules = new List<string>();
 
-        var result = ProcessTag(content, "block", (attrs, inner) => ProcessBlockTag(attrs, inner), budget);
-        result = Regex.Replace(result, @"<block([^>]*?)/>", m => ProcessBlockTag(ParseAttributes(m.Groups[1].Value), ""), RegexOptions.IgnoreCase);
+        var result = ProcessTag(content, "block", (attrs, inner) => ExpandBlock(attrs, inner, held), budget, true);
+        result = TagScanner.ReplaceSelfClosing(result, "block", true, attributes => ExpandBlock(ParseAttributes(attributes, true), "", held));
         AssertMarkupDepth(result);
-        result = Regex.Replace(result, @"<link(\s+(?:[\w-]+=(?:""[^""]*""|'[^']*')\s+)*)href=", "<sevk-link${1}href=", RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"</link>", "</sevk-link>", RegexOptions.IgnoreCase);
+        result = LinkWithHref.Replace(result, "<sevk-link${1}href=");
+        result = TagScanner.ClosingPattern("link").Replace(result, "</sevk-link>");
 
         string RenderSection(Dictionary<string, string> attrs, string inner)
         {
             var style = ExtractAllStyleAttributes(attrs);
             var tdStyle = new Dictionary<string, string>();
 
-            if (style.TryGetValue("padding", out var pad))
+            foreach (var key in new[] { "padding", "padding-top", "padding-right", "padding-bottom", "padding-left" })
             {
-                tdStyle["padding"] = pad;
-                style.Remove("padding");
+                if (style.TryGetValue(key, out var pad))
+                {
+                    tdStyle[key] = pad;
+                    style.Remove(key);
+                }
             }
             if (style.TryGetValue("text-align", out var ta))
             {
                 tdStyle["text-align"] = ta;
                 style.Remove("text-align");
             }
-            // Tables default to border-collapse:collapse via the global reset,
-            // which disables border-radius. Flip to separate when any corner
-            // radius is set so the rounded border actually renders. Rebuild
-            // the dict before appending so .NET's Dictionary doesn't reuse a
-            // slot freed by the padding/text-align Removes, which would move
-            // border-collapse to the wrong position in the emission order.
             var radiusKeys = new[] { "border-radius", "border-top-left-radius", "border-top-right-radius", "border-bottom-left-radius", "border-bottom-right-radius" };
             foreach (var rk in radiusKeys)
             {
@@ -49,7 +46,7 @@ public static partial class Renderer
                 }
             }
 
-            return $@"<table align=""center"" width=""100%"" border=""0"" cellPadding=""0"" cellSpacing=""0"" role=""presentation"" style=""{StyleToString(style)}"">
+            return $@"<table align=""center"" width=""100%"" border=""0"" cellPadding=""0"" cellSpacing=""0"" role=""presentation"" style=""{StyleToString(style)}""{ClassAttribute(attrs)}>
 <tbody>
 <tr>
 <td style=""{StyleToString(tdStyle)}"">{inner}</td>
@@ -59,7 +56,7 @@ public static partial class Renderer
         }
         result = ProcessTag(result, "section", RenderSection, budget);
 
-        // Columns must be converted before rows so row layout can inspect the generated cells.
+        // columns are converted before rows so row layout can inspect the generated cells
         result = ProcessTag(result, "column", (attrs, inner) =>
         {
             var style = ExtractAllStyleAttributes(attrs);
@@ -68,7 +65,7 @@ public static partial class Renderer
                 style["vertical-align"] = "top";
             var styleStr = StyleToString(style);
 
-            return $@"<td class=""sevk-column"" style=""{styleStr}"">{inner}</td>";
+            return $@"<td class=""{ClassList(attrs, "sevk-column")}"" style=""{styleStr}"">{inner}</td>";
         }, budget);
 
         var rowCounter = 0;
@@ -83,38 +80,41 @@ public static partial class Renderer
             var rowId = $"sevk-row-{rowCounter++}";
 
             var processedInner = inner;
-            var columnMatches = Regex.Matches(processedInner, @"class=""sevk-column""");
+            var columnMatches = Regex.Matches(processedInner, @"class=""sevk-column[ ""]");
             var columnCount = columnMatches.Count;
 
             if (columnCount > 1)
             {
                 var equalWidth = $"{Math.Floor(100.0 / columnCount)}%";
-                processedInner = Regex.Replace(processedInner, @"<td class=""sevk-column"" style=""([^""]*)""", (m) =>
+                processedInner = Regex.Replace(processedInner, @"<td class=""sevk-column((?: [^""]*)?)"" style=""([^""]*)""", (m) =>
                 {
-                    var existingStyle = m.Groups[1].Value;
+                    var existingStyle = m.Groups[2].Value;
 
-                    if (existingStyle.Contains("width:"))
+                    if (OwnWidth.IsMatch(existingStyle))
                     {
                         return m.Value;
                     }
 
-                    return $@"<td class=""sevk-column"" style=""width:{equalWidth};{existingStyle}""";
+                    return $@"<td class=""sevk-column{m.Groups[1].Value}"" style=""width:{equalWidth};{existingStyle}""";
                 });
             }
 
             if (gapNum > 0)
             {
-                var spacerTd = $@"</td><td class=""sevk-gap"" style=""width:{gapPx}px;min-width:{gapPx}px"" width=""{gapPx}""></td><td class=""sevk-column""";
-                processedInner = Regex.Replace(processedInner, @"</td>\s*<td class=""sevk-column""", spacerTd);
+                var spacerTd = $@"</td><td class=""sevk-gap"" style=""width:{gapPx}px;min-width:{gapPx}px"" width=""{gapPx}""></td><td class=""sevk-column";
+                processedInner = Regex.Replace(processedInner, @"</td>\s*<td class=""sevk-column([ ""])", m => spacerTd + m.Groups[1].Value);
                 gapRules.Add($".{rowId} .sevk-gap{{display:none !important;}}.{rowId} > tbody > tr > td.sevk-column{{display:block !important;width:100% !important;margin-bottom:{gapPx}px !important;}}.{rowId} > tbody > tr > td.sevk-column:last-of-type{{margin-bottom:0 !important;}}");
             }
 
-            return $@"<table align=""center"" width=""100%"" border=""0"" cellPadding=""0"" cellSpacing=""0"" role=""presentation"" class=""sevk-row-table {rowId}"" style=""{styleStr}"">
+            var claimedInner = Regex.Replace(processedInner, "class=\"sevk-column([ \"])", "class=\"sevk-column\u007F$1");
+
+            return $@"<table align=""center"" width=""100%"" border=""0"" cellPadding=""0"" cellSpacing=""0"" role=""presentation"" class=""{ClassList(attrs, "sevk-row-table", rowId)}"" style=""{styleStr}"">
 <tbody style=""width:100%"">
-<tr style=""width:100%"">{processedInner}</tr>
+<tr style=""width:100%"">{claimedInner}</tr>
 </tbody>
 </table>";
         }, budget);
+        result = Regex.Replace(result, "class=\"sevk-column\u007F([ \"])", "class=\"sevk-column$1");
 
         result = ProcessTag(result, "container", (attrs, inner) => ProcessContainer(attrs, inner), budget);
 
@@ -130,7 +130,7 @@ public static partial class Renderer
 
             var styleStr = StyleToString(style);
 
-            return $@"<h{level} style=""{styleStr}"">{inner}</h{level}>";
+            return $@"<h{level} style=""{styleStr}""{ClassAttribute(attrs)}>{inner}</h{level}>";
         }, budget);
 
         result = ProcessTag(result, "paragraph", (attrs, inner) =>
@@ -144,7 +144,7 @@ public static partial class Renderer
 
             var styleStr = StyleToString(style);
 
-            return $@"<p style=""{styleStr}"">{inner}</p>";
+            return $@"<p style=""{styleStr}""{ClassAttribute(attrs)}>{inner}</p>";
         }, budget);
 
         result = ProcessTag(result, "text", (attrs, inner) =>
@@ -152,55 +152,13 @@ public static partial class Renderer
             var style = ExtractAllStyleAttributes(attrs);
             var styleStr = StyleToString(style);
 
-            return $@"<span style=""{styleStr}"">{inner}</span>";
+            return $@"<span style=""{styleStr}""{ClassAttribute(attrs)}>{inner}</span>";
         }, budget);
 
         result = ProcessTag(result, "button", (attrs, inner) =>
         {
-            return ProcessButton(attrs, inner);
+            return ProcessButton(attrs, ProcessImages(inner, false));
         }, budget);
-
-        // Images are handled as opening tags so an optional closing tag cannot consume surrounding whitespace.
-        result = Regex.Replace(result, @"<image([^>]*?)/?>", match =>
-        {
-            var attrs = ParseAttributes(match.Groups[1].Value);
-            var src = attrs.GetValueOrDefault("src", "");
-            var alt = attrs.GetValueOrDefault("alt", "");
-            attrs.TryGetValue("width", out var width);
-            attrs.TryGetValue("height", out var height);
-
-            var style = ExtractAllStyleAttributes(attrs);
-
-            if (!style.ContainsKey("vertical-align"))
-            {
-                style["vertical-align"] = "middle";
-            }
-            if (!style.ContainsKey("max-width"))
-            {
-                style["max-width"] = "100%";
-            }
-
-            var styleStr = StyleToString(style);
-            var widthValue = width is null ? "" : ReplaceFirst(width, "px");
-            var heightValue = height is null ? "" : ReplaceFirst(height, "px");
-            var widthAttr = widthValue.Length > 0 ? $@" width=""{widthValue}""" : "";
-            var heightAttr = heightValue.Length > 0 ? $@" height=""{heightValue}""" : "";
-
-            return $@"<img src=""{src}"" alt=""{alt}""{widthAttr}{heightAttr} style=""{styleStr}"" />";
-        }, RegexOptions.IgnoreCase);
-
-        // Match the opening tag directly because ProcessTag does not accept self-closing dividers.
-        result = Regex.Replace(result, @"<divider([^>]*?)/?>", match =>
-        {
-            var attrs = ParseAttributes(match.Groups[1].Value);
-            var style = ExtractAllStyleAttributes(attrs);
-            var styleStr = StyleToString(style);
-            var classStr = ClassAttribute(attrs);
-            return $@"<hr style=""{styleStr}""{classStr} />";
-        }, RegexOptions.IgnoreCase);
-
-        result = Regex.Replace(result, @"</divider>", "", RegexOptions.IgnoreCase);
-        result = Regex.Replace(result, @"</image>", "", RegexOptions.IgnoreCase);
 
         result = ProcessTag(result, "sevk-link", (attrs, inner) =>
         {
@@ -211,8 +169,13 @@ public static partial class Renderer
             var style = ExtractAllStyleAttributes(attrs);
             var styleStr = StyleToString(style);
 
-            return $@"<a href=""{href}"" target=""{target}"" style=""{styleStr}"">{inner}</a>";
+            return $@"<a href=""{href}"" target=""{target}"" style=""{styleStr}""{ClassAttribute(attrs)}>{ProcessImages(inner, false)}</a>";
         }, budget);
+
+        result = ProcessImagesOutsideAnchors(result);
+        result = TagScanner.ReplaceSelfClosing(result, "divider", false, ProcessDivider);
+        result = Regex.Replace(result, @"</divider>", "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        result = Regex.Replace(result, @"</image>", "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         result = ProcessTag(result, "list", (attrs, inner) =>
         {
@@ -234,56 +197,241 @@ public static partial class Renderer
             return $@"<{tag} style=""{styleStr}""{classStr}>{inner}</{tag}>";
         }, budget);
 
-        result = ProcessTag(result, "li", (attrs, inner) =>
-        {
-            var style = ExtractAllStyleAttributes(attrs);
-            var styleStr = StyleToString(style);
-            var classStr = ClassAttribute(attrs);
-            return $@"<li style=""{styleStr}""{classStr}>{inner}</li>";
-        }, budget);
+        result = ProcessListItems(result, budget);
 
-        result = ProcessTag(result, "codeblock", (attrs, inner) => SyntaxHighlighter.ProcessCodeBlock(attrs, inner, budget), budget);
+        budget.ChargeScanWork(result.Length);
+        result = TagScanner.ReleaseCodeBlocks(result, held, (block, length) =>
+        {
+            var html = SyntaxHighlighter.ProcessCodeBlock(ParseAttributes(block.Attributes), block.Code, budget);
+            if (length + html.Length > RenderBudget.MaxRenderOutput)
+            {
+                throw new ArgumentException($"Email markup expands beyond the maximum size of {RenderBudget.MaxRenderOutput} bytes");
+            }
+            return html;
+        });
 
         var strayClosingTags = new[]
         {
-            @"</container>", @"</section>", @"</row>", @"</column>",
-            @"</heading>", @"</paragraph>", @"</text>", @"</button>",
-            @"</sevk-link>"
+            "container", "section", "row", "column",
+            "heading", "paragraph", "text", "button",
+            "sevk-link"
         };
         foreach (var tag in strayClosingTags)
         {
-            result = Regex.Replace(result, tag, "", RegexOptions.IgnoreCase);
+            result = TagScanner.ClosingPattern(tag).Replace(result, "");
         }
 
-        var wrapperPatterns = new[]
+        foreach (var tag in new[] { "sevk-email", "sevk-body", "email", "mail", "body" })
         {
-            @"<sevk-email[^>]*>", @"</sevk-email>",
-            @"<sevk-body[^>]*>", @"</sevk-body>",
-            @"<email[^>]*>", @"</email>",
-            @"<mail[^>]*>", @"</mail>",
-            @"<body[^>]*>", @"</body>",
-        };
-        foreach (var pattern in wrapperPatterns)
-        {
-            result = Regex.Replace(result, pattern, "", RegexOptions.IgnoreCase);
+            result = TagScanner.ReplaceSelfClosing(result, tag, false, _ => "");
+            result = TagScanner.ClosingPattern(tag).Replace(result, "");
         }
 
         var gapStyles = gapRules.Count > 0
-            ? $"@media only screen and (max-width:479px){{{string.Join("", gapRules)}}}"
+            ? $"@media only screen and (max-width:479px){{{TagScanner.WrittenCodeBlocks(string.Join("", gapRules), held)}}}"
             : "";
 
         return (result.Trim(), gapStyles);
     }
 
-    private static string ClassAttribute(Dictionary<string, string> attrs)
+    private static string ExpandBlock(Dictionary<string, string> attrs, string inner, List<HeldCodeBlock> held)
     {
-        var value = attrs.GetValueOrDefault("class", "");
-        if (value.Length == 0)
+        var written = new Dictionary<string, string>
         {
-            value = attrs.GetValueOrDefault("className", "");
+            ["template"] = TagScanner.WrittenCodeBlocks(attrs.GetValueOrDefault("template", ""), held),
+            ["config"] = TagScanner.WrittenCodeBlocks(attrs.GetValueOrDefault("config", ""), held),
+        };
+
+        return TagScanner.HoldCodeBlocks(ProcessBlockTag(written, TagScanner.WrittenCodeBlocks(inner, held)), held);
+    }
+
+    private static string ProcessImagesOutsideAnchors(string content)
+    {
+        var output = new StringBuilder();
+        var lastIndex = 0;
+        var opening = AnchorOpen.Match(content);
+
+        while (opening.Success)
+        {
+            var closingBracket = TagScanner.FindTagEnd(content, opening.Index + 2);
+            if (closingBracket == -1)
+            {
+                break;
+            }
+
+            var closing = AnchorClose.Match(content, closingBracket + 1);
+            var end = closing.Success ? closing.Index + closing.Length : content.Length;
+            output.Append(ProcessImages(content.Substring(lastIndex, opening.Index - lastIndex), true))
+                .Append(ProcessImages(content.Substring(opening.Index, end - opening.Index), false));
+            lastIndex = end;
+            opening = AnchorOpen.Match(content, end);
         }
 
-        return value.Length == 0 ? "" : $@" class=""{value}""";
+        return output.Append(ProcessImages(content.Substring(lastIndex), true)).ToString();
+    }
+
+    private static string ProcessImages(string content, bool linkable) =>
+        TagScanner.ReplaceSelfClosing(content, "image", false, attributes => ProcessImage(attributes, linkable));
+
+    private static string ProcessImage(string attributes, bool linkable)
+    {
+        var attrs = ParseAttributes(attributes);
+        var src = attrs.GetValueOrDefault("src", "");
+        var alt = attrs.GetValueOrDefault("alt", "");
+        attrs.TryGetValue("width", out var width);
+        attrs.TryGetValue("height", out var height);
+
+        var style = ExtractAllStyleAttributes(attrs);
+
+        if (!style.ContainsKey("vertical-align"))
+        {
+            style["vertical-align"] = "middle";
+        }
+        if (!style.ContainsKey("max-width"))
+        {
+            style["max-width"] = "100%";
+        }
+
+        var styleStr = StyleToString(style);
+        var widthValue = width is null ? "" : ReplaceFirst(width, "px");
+        var heightValue = height is null ? "" : ReplaceFirst(height, "px");
+        var widthAttr = widthValue.Length > 0 ? $@" width=""{widthValue}""" : "";
+        var heightAttr = heightValue.Length > 0 ? $@" height=""{heightValue}""" : "";
+
+        var image = $@"<img src=""{src}"" alt=""{alt}""{widthAttr}{heightAttr} style=""{styleStr}""{ClassAttribute(attrs)} />";
+
+        var href = attrs.GetValueOrDefault("href", "");
+        if (!linkable || href.Length == 0)
+        {
+            return image;
+        }
+
+        var target = attrs.GetValueOrDefault("target", "");
+        return $@"<a href=""{href}"" target=""{(target.Length > 0 ? target : "_blank")}"" style=""text-decoration:none"">{image}</a>";
+    }
+
+    private static string ProcessDivider(string attributes)
+    {
+        var attrs = ParseAttributes(attributes);
+        var style = ExtractAllStyleAttributes(attrs);
+        var styleStr = StyleToString(style);
+        var classStr = ClassAttribute(attrs);
+        return $@"<hr style=""{styleStr}""{classStr} />";
+    }
+
+    private static string ProcessListItems(string content, RenderBudget budget)
+    {
+        budget.ChargeScanWork(content.Length);
+
+        var open = new Stack<(string Tag, string Attributes, StringBuilder Parent)>();
+        var parts = new StringBuilder();
+        var cursor = 0;
+        var position = 0;
+
+        while (true)
+        {
+            var start = content.IndexOf('<', position);
+            if (start == -1)
+            {
+                break;
+            }
+
+            if (IsListItemOpening(content, start))
+            {
+                var end = TagScanner.FindTagEnd(content, start + 3);
+                if (end == -1)
+                {
+                    break;
+                }
+
+                parts.Append(content, cursor, start - cursor);
+                open.Push((content.Substring(start, end + 1 - start), content.Substring(start + 3, end - start - 3), parts));
+                parts = new StringBuilder();
+                cursor = end + 1;
+                position = cursor;
+                continue;
+            }
+
+            if (!IsListItemClosing(content, start))
+            {
+                position = start + 1;
+                continue;
+            }
+
+            position = start + 5;
+            if (open.Count == 0)
+            {
+                continue;
+            }
+
+            var item = open.Pop();
+            parts.Append(content, cursor, start - cursor);
+            item.Parent.Append(ProcessListItem(ParseAttributes(item.Attributes), parts.ToString()));
+            parts = item.Parent;
+            cursor = position;
+        }
+
+        parts.Append(content, cursor, content.Length - cursor);
+
+        while (open.Count > 0)
+        {
+            var item = open.Pop();
+            item.Parent.Append(item.Tag).Append(parts);
+            parts = item.Parent;
+        }
+
+        if (parts.Length > RenderBudget.MaxRenderOutput)
+        {
+            throw new ArgumentException($"Email markup expands beyond the maximum size of {RenderBudget.MaxRenderOutput} bytes");
+        }
+
+        return parts.ToString();
+    }
+
+    private static bool IsListItemOpening(string content, int start)
+    {
+        return content.Length - start >= 4
+            && (content[start + 1] | 0x20) == 'l'
+            && (content[start + 2] | 0x20) == 'i'
+            && content[start + 3] is ' ' or '\t' or '\n' or '\r' or '\f' or '/' or '>';
+    }
+
+    private static bool IsListItemClosing(string content, int start)
+    {
+        return content.Length - start >= 5
+            && content[start + 1] == '/'
+            && (content[start + 2] | 0x20) == 'l'
+            && (content[start + 3] | 0x20) == 'i'
+            && content[start + 4] == '>';
+    }
+
+    private static string ProcessListItem(Dictionary<string, string> attrs, string inner)
+    {
+        var style = ExtractAllStyleAttributes(attrs);
+        var styleStr = StyleToString(style);
+        var classStr = ClassAttribute(attrs);
+        return $@"<li style=""{styleStr}""{classStr}>{inner}</li>";
+    }
+
+    private static string ClassList(Dictionary<string, string> attrs, params string[] builtIn)
+    {
+        var classes = new List<string>(builtIn);
+        foreach (var name in attrs.GetValueOrDefault("class", "").Split(ClassSeparators, StringSplitOptions.RemoveEmptyEntries))
+        {
+            if (!classes.Contains(name))
+            {
+                classes.Add(name);
+            }
+        }
+
+        return string.Join(" ", classes);
+    }
+
+    internal static string ClassAttribute(Dictionary<string, string> attrs)
+    {
+        var classes = ClassList(attrs);
+
+        return classes.Length == 0 ? "" : $@" class=""{classes}""";
     }
 
     private static string ProcessContainer(Dictionary<string, string> attrs, string inner)
@@ -331,10 +479,7 @@ public static partial class Renderer
         var tableStyleStr = StyleToString(tableStyle);
         var tdStyleStr = StyleToString(tdStyle);
 
-        // No `align="center"` on container: centering is opt-in via the
-        // user's markup (e.g. `margin="0 auto"`). Editor preview and the
-        // rendered email follow the same "no implicit centering" contract.
-        return $@"<table width=""100%"" border=""0"" cellPadding=""0"" cellSpacing=""0"" role=""presentation"" style=""{tableStyleStr}"">
+        return $@"<table width=""100%"" border=""0"" cellPadding=""0"" cellSpacing=""0"" role=""presentation"" style=""{tableStyleStr}""{ClassAttribute(attrs)}>
 <tbody>
 <tr style=""width:100%"">
 <td style=""{tdStyleStr}"">{inner}</td>
@@ -343,12 +488,6 @@ public static partial class Renderer
 </table>";
     }
 
-    /// <summary>
-    /// Outlook button padding hack ported from react-email's Button component
-    /// (https://github.com/resend/react-email/blob/main/packages/components/src/button.tsx).
-    /// Uses mso-padding-alt:0, hairspace runs scaled by mso-font-width, and
-    /// mso-text-raise to get Outlook to honour horizontal/vertical padding.
-    /// </summary>
     private static string ProcessButton(Dictionary<string, string> attrs, string inner)
     {
         var href = attrs.GetValueOrDefault("href", "");
@@ -377,8 +516,7 @@ public static partial class Renderer
             buttonStyle[kvp.Key] = kvp.Value;
         }
 
-        // Re-emit padding after the merge so the parsed per-side values win
-        // over any shorthand copied in from the extracted styles.
+        // set padding after the merge so the parsed per-side values win over a copied shorthand
         buttonStyle["padding-top"] = $"{paddingTop}px";
         buttonStyle["padding-right"] = $"{paddingRight}px";
         buttonStyle["padding-bottom"] = $"{paddingBottom}px";
@@ -399,7 +537,7 @@ public static partial class Renderer
             rightMsoSpaces += "&#8202;";
         }
 
-        return $@"<a href=""{href}"" target=""_blank"" style=""{styleStr}""><!--[if mso]><i style=""mso-font-width:{Math.Floor(plFontWidth * 100 + 0.5)}%;mso-text-raise:{textRaise}"" hidden>{leftMsoSpaces}</i><![endif]--><span style=""max-width:100%;display:inline-block;line-height:120%;mso-padding-alt:0px;mso-text-raise:{PxToPt(paddingBottom)}"">{inner}</span><!--[if mso]><i style=""mso-font-width:{Math.Floor(prFontWidth * 100 + 0.5)}%"" hidden>{rightMsoSpaces}&#8203;</i><![endif]--></a>";
+        return $@"<a href=""{href}"" target=""_blank"" style=""{styleStr}""{ClassAttribute(attrs)}><!--[if mso]><i style=""mso-font-width:{Math.Floor(plFontWidth * 100 + 0.5)}%;mso-text-raise:{textRaise}"" hidden>{leftMsoSpaces}</i><![endif]--><span style=""max-width:100%;display:inline-block;line-height:120%;mso-padding-alt:0px;mso-text-raise:{PxToPt(paddingBottom)}"">{inner}</span><!--[if mso]><i style=""mso-font-width:{Math.Floor(prFontWidth * 100 + 0.5)}%"" hidden>{rightMsoSpaces}&#8203;</i><![endif]--></a>";
     }
 
     private static (int, int, int, int) ParsePadding(Dictionary<string, string> style)
@@ -481,17 +619,34 @@ public static partial class Renderer
         return ((double)expectedWidth / spaceCount / 2.0, spaceCount);
     }
 
-    private static string ProcessTag(string content, string tagName, Func<Dictionary<string, string>, string, string> processor, RenderBudget budget)
+    private static string ProcessTag(string content, string tagName, Func<Dictionary<string, string>, string, string> processor, RenderBudget budget, bool rawAttrs = false)
     {
         var result = content;
-        var closeTag = $"</{tagName}>";
-        var openTagStart = $"<{tagName}";
-        var openRe = new Regex($@"<{tagName}([^>]*)>", RegexOptions.IgnoreCase);
+        var nameLength = tagName.Length + 1;
+        var openRe = TagScanner.OpeningPattern(tagName);
+        var closeRe = TagScanner.ClosingPattern(tagName);
 
         for (var iteration = 0; iteration < RenderBudget.MaxTagIterations; iteration++)
         {
             budget.ChargeScanWork(result.Length);
-            var matches = openRe.Matches(result);
+            var matches = new List<(int Index, int Length)>();
+            var position = 0;
+
+            while (position <= result.Length)
+            {
+                var opening = openRe.Match(result, position);
+                if (!opening.Success)
+                {
+                    break;
+                }
+                var closingBracket = TagScanner.FindTagEnd(result, opening.Index + nameLength);
+                if (closingBracket == -1)
+                {
+                    break;
+                }
+                matches.Add((opening.Index, closingBracket + 1 - opening.Index));
+                position = closingBracket + 1;
+            }
 
             if (matches.Count == 0)
             {
@@ -512,24 +667,25 @@ public static partial class Renderer
                 }
 
                 var innerStart = match.Index + match.Length;
-                var closePos = result.IndexOf(closeTag, innerStart, StringComparison.OrdinalIgnoreCase);
+                var closing = closeRe.Match(result, innerStart);
 
-                if (closePos == -1)
+                if (!closing.Success)
                 {
                     budget.ChargeScanWork(result.Length - innerStart);
                     continue;
                 }
+                var closePos = closing.Index;
                 budget.ChargeScanWork(closePos - innerStart);
 
                 var inner = result.Substring(innerStart, closePos - innerStart);
 
-                if (inner.Contains(openTagStart, StringComparison.OrdinalIgnoreCase))
+                if (openRe.IsMatch(inner))
                 {
                     continue;
                 }
 
-                var end = closePos + closeTag.Length;
-                replacements.Add((start, end, processor(ParseAttributes(match.Groups[1].Value), inner)));
+                var end = closePos + closing.Length;
+                replacements.Add((start, end, processor(ParseAttributes(result.Substring(start + nameLength, match.Length - nameLength - 1), rawAttrs), inner)));
                 consumedUntil = end;
             }
 
@@ -562,6 +718,11 @@ public static partial class Renderer
 
         return result;
     }
+
+    private static readonly Regex AnchorOpen = TagScanner.OpeningPattern("a");
+    private static readonly Regex AnchorClose = new("</a>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex OwnWidth = new(@"(?:^|;)\s*(?:min-|max-)?width\s*:", RegexOptions.Compiled);
+    private static readonly char[] ClassSeparators = { ' ', '\t', '\n', '\f', '\r' };
 
     private static readonly HashSet<string> DepthTags = new()
     {
@@ -600,7 +761,7 @@ public static partial class Renderer
                 nameEnd++;
             }
             var name = content.Substring(position, nameEnd - position).ToLowerInvariant();
-            if (!DepthTags.Contains(name))
+            if (!DepthTags.Contains(name) || !IsTagNameEnd(content[nameEnd]))
             {
                 continue;
             }
@@ -628,5 +789,10 @@ public static partial class Renderer
     private static bool IsTagNameChar(char c)
     {
         return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '-';
+    }
+
+    private static bool IsTagNameEnd(char c)
+    {
+        return c is ' ' or '\t' or '\n' or '\f' or '\r' or '/' or '>';
     }
 }

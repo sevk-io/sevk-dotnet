@@ -8,48 +8,48 @@ public class SegmentsResource
 
     public SegmentsResource(SevkClient client) => _client = client;
 
-    /// <summary>Lists segments belonging to an audience with optional filtering.</summary>
-    public async Task<ListResponse<Segment>> ListAsync(string audienceId, ListParams? p = null)
+    /// <summary>Lists segments.</summary>
+    public async Task<ListResponse<Segment>> ListAsync(AudienceScopedListParams? parameters = null, CancellationToken cancellationToken = default)
     {
         var query = "";
 
-        if (p != null)
+        if (parameters != null)
         {
             query = new QueryParameters()
-                .AddPagination(p)
+                .AddAudienceScopedList(parameters)
                 .Build(includeQuestionMarkWhenEmpty: true);
         }
 
-        return await _client.GetAsync<ListResponse<Segment>>($"/audiences/{audienceId}/segments{query}");
+        return await _client.GetAsync<ListResponse<Segment>>($"/segments", query, cancellationToken);
     }
 
-    /// <summary>Creates a saved contact segment under an audience.</summary>
-    public async Task<Segment> CreateAsync(string audienceId, CreateSegmentRequest req)
+    /// <summary>Creates a segment.</summary>
+    public async Task<Segment> CreateAsync(CreateSegmentRequest request, CancellationToken cancellationToken = default)
     {
-        return await _client.PostAsync<Segment>($"/audiences/{audienceId}/segments", req);
+        return await _client.PostAsync<Segment>($"/segments", request, cancellationToken);
     }
 
-    /// <summary>Evaluates segment rules and returns matches without saving.</summary>
-    public async Task<PreviewSegmentResponse> PreviewAsync(string audienceId, PreviewSegmentRequest req)
+    /// <summary>Previews the contacts a set of rules matches without saving a segment.</summary>
+    public async Task<PreviewSegmentResponse> PreviewAsync(PreviewSegmentRequest request, CancellationToken cancellationToken = default)
     {
-        return await _client.PostAsync<PreviewSegmentResponse>($"/audiences/{audienceId}/segments/preview", req);
+        return await _client.PostAsync<PreviewSegmentResponse>($"/segments/preview", request, cancellationToken);
     }
 
-    /// <summary>Retrieves a saved segment by id.</summary>
-    public async Task<Segment> GetAsync(string id) =>
-        await _client.GetAsync<Segment>($"/segments/{id}");
+    /// <summary>Gets a segment.</summary>
+    public async Task<Segment> GetAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.GetAsync<Segment>($"/segments/{id}", cancellationToken);
 
-    /// <summary>Updates a segment while preserving omitted fields.</summary>
-    public async Task<Segment> UpdateAsync(string id, UpdateSegmentRequest req)
+    /// <summary>Updates a segment.</summary>
+    public async Task<Segment> UpdateAsync(string id, UpdateSegmentRequest request, CancellationToken cancellationToken = default)
     {
-        return await _client.PutAsync<Segment>($"/segments/{id}", req);
+        return await _client.PutAsync<Segment>($"/segments/{id}", request, cancellationToken);
     }
 
-    /// <summary>Deletes a segment without deleting any contacts.</summary>
-    public async Task<DeleteResponse> DeleteAsync(string id) =>
-        await _client.DeleteAsync<DeleteResponse>($"/segments/{id}");
+    /// <summary>Deletes a segment.</summary>
+    public async Task<DeleteResponse> DeleteAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.DeleteAsync<DeleteResponse>($"/segments/{id}", cancellationToken);
 
-    /// <summary>Recalculates and returns the current matching contact count.</summary>
-    public async Task<CalculateSegmentResponse> CalculateAsync(string id) =>
-        await _client.GetAsync<CalculateSegmentResponse>($"/segments/{id}/calculate");
+    /// <summary>Recounts the contacts in a segment.</summary>
+    public async Task<CalculateSegmentResponse> CalculateAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<CalculateSegmentResponse>($"/segments/{id}/calculate", cancellationToken);
 }

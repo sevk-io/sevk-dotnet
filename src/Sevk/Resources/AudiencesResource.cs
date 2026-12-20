@@ -8,64 +8,64 @@ public class AudiencesResource
 
     public AudiencesResource(SevkClient client) => _client = client;
 
-    /// <summary>Lists audiences with optional pagination and search.</summary>
-    public async Task<ListResponse<Audience>> ListAsync(ListParams? p = null)
+    /// <summary>Lists audiences.</summary>
+    public async Task<ListResponse<Audience>> ListAsync(ListParams? parameters = null, CancellationToken cancellationToken = default)
     {
-        if (p == null)
+        if (parameters == null)
         {
-            return await _client.GetAsync<ListResponse<Audience>>("/audiences");
+            return await _client.GetAsync<ListResponse<Audience>>($"/audiences", cancellationToken);
         }
 
         var query = new QueryParameters()
-            .AddPagination(p)
+            .AddPagination(parameters)
             .Build(includeQuestionMarkWhenEmpty: true);
 
-        return await _client.GetAsync<ListResponse<Audience>>($"/audiences{query}");
+        return await _client.GetAsync<ListResponse<Audience>>($"/audiences", query, cancellationToken);
     }
 
-    /// <summary>Retrieves an audience by id.</summary>
-    public async Task<Audience> GetAsync(string id) =>
-        await _client.GetAsync<Audience>($"/audiences/{id}");
+    /// <summary>Gets an audience.</summary>
+    public async Task<Audience> GetAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.GetAsync<Audience>($"/audiences/{id}", cancellationToken);
 
-    /// <summary>Creates an audience for organizing contacts, topics, and segments.</summary>
-    public async Task<AudienceMutationResponse> CreateAsync(CreateAudienceRequest req) =>
-        await _client.PostAsync<AudienceMutationResponse>("/audiences", req);
+    /// <summary>Creates an audience.</summary>
+    public async Task<AudienceMutationResponse> CreateAsync(CreateAudienceRequest request, CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<AudienceMutationResponse>($"/audiences", request, cancellationToken);
 
-    /// <summary>Updates an audience while preserving omitted fields.</summary>
-    public async Task<AudienceMutationResponse> UpdateAsync(string id, UpdateAudienceRequest req) =>
-        await _client.PutAsync<AudienceMutationResponse>($"/audiences/{id}", req);
+    /// <summary>Updates an audience.</summary>
+    public async Task<AudienceMutationResponse> UpdateAsync(string id, UpdateAudienceRequest request, CancellationToken cancellationToken = default) =>
+        await _client.PutAsync<AudienceMutationResponse>($"/audiences/{id}", request, cancellationToken);
 
-    /// <summary>Adds contacts to an audience, ignoring existing memberships.</summary>
-    public async Task<AddContactsToAudienceResponse> AddContactsAsync(string id, List<string> contactIds) =>
-        await _client.PostAsync<AddContactsToAudienceResponse>($"/audiences/{id}/contacts", new { contactIds });
+    /// <summary>Adds contacts to an audience.</summary>
+    public async Task<AddContactsResponse> AddContactsAsync(string id, AddContactsRequest request, CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<AddContactsResponse>($"/audiences/{id}/contacts", request, cancellationToken);
 
-    /// <summary>Removes a contact from an audience without deleting it.</summary>
-    public async Task<RemoveAudienceContactResponse> RemoveContactAsync(string id, string contactId) =>
-        await _client.DeleteAsync<RemoveAudienceContactResponse>($"/audiences/{id}/contacts/{contactId}");
+    /// <summary>Removes a contact from an audience.</summary>
+    public async Task<RemoveAudienceContactResponse> RemoveContactAsync(string id, string contactId, CancellationToken cancellationToken = default) =>
+        await _client.DeleteAsync<RemoveAudienceContactResponse>($"/audiences/{id}/contacts/{contactId}", cancellationToken);
 
-    /// <summary>Deletes an audience without deleting its contacts.</summary>
-    public async Task<DeleteResponse> DeleteAsync(string id) =>
-        await _client.DeleteAsync<DeleteResponse>($"/audiences/{id}");
+    /// <summary>Deletes an audience and keeps its contacts.</summary>
+    public async Task<DeleteResponse> DeleteAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.DeleteAsync<DeleteResponse>($"/audiences/{id}", cancellationToken);
 
-    /// <summary>Lists contacts attached to an audience with optional filtering.</summary>
-    public async Task<ListResponse<Contact>> ListContactsAsync(string id, ListAudienceContactsParams? p = null)
+    /// <summary>Lists the contacts in an audience.</summary>
+    public async Task<ListResponse<Contact>> ListContactsAsync(string id, ListAudienceContactsParams? parameters = null, CancellationToken cancellationToken = default)
     {
-        var query = BuildAudienceContactsQuery(p);
+        var query = BuildAudienceContactsQuery(parameters);
 
-        return await _client.GetAsync<ListResponse<Contact>>($"/audiences/{id}/contacts{query}");
+        return await _client.GetAsync<ListResponse<Contact>>($"/audiences/{id}/contacts", query, cancellationToken);
     }
 
-    private string BuildAudienceContactsQuery(ListAudienceContactsParams? p)
+    private string BuildAudienceContactsQuery(ListAudienceContactsParams? parameters)
     {
-        if (p == null)
+        if (parameters == null)
         {
             return "";
         }
 
         return new QueryParameters()
-            .AddPagination(p)
-            .Add("subscribed", p.Subscribed)
-            .Add("excludeTopicId", p.ExcludeTopicId)
+            .AddPagination(parameters)
+            .Add("subscribed", parameters.Subscribed)
+            .Add("excludeTopicId", parameters.ExcludeTopicId)
             .Build(includeQuestionMarkWhenEmpty: true);
     }
 }

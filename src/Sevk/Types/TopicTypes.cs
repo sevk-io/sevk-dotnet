@@ -2,37 +2,36 @@ using System.Text.Json.Serialization;
 
 namespace Sevk.Types;
 
-public class Topic
-{
-    public string Id { get; set; } = "";
-    public string Name { get; set; } = "";
-    public string? Description { get; set; }
-    public string AudienceId { get; set; } = "";
-    public string CreatedAt { get; set; } = "";
-    public string UpdatedAt { get; set; } = "";
-    public int? ContactsCount { get; set; }
-    public int? SubscribedContactsCount { get; set; }
-    public int? BroadcastsCount { get; set; }
-}
-
 public class TopicMutationResponse
 {
     public string Id { get; set; } = "";
     public string Name { get; set; } = "";
     public string? Description { get; set; }
     public string AudienceId { get; set; } = "";
-    public string CreatedAt { get; set; } = "";
-    public string UpdatedAt { get; set; } = "";
+    public DateTimeOffset CreatedAt { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; }
 }
 
-public class AddContactsToTopicResponse
+public class Topic : TopicMutationResponse
 {
-    public int Added { get; set; }
-    public List<AddedContact> Contacts { get; set; } = new();
+    public int ContactsCount { get; set; }
+    public int SubscribedContactsCount { get; set; }
+    public int BroadcastsCount { get; set; }
 }
 
 public class CreateTopicRequest
 {
+    public CreateTopicRequest()
+    {
+    }
+
+    public CreateTopicRequest(string audienceId, string name)
+    {
+        AudienceId = audienceId;
+        Name = name;
+    }
+
+    public string AudienceId { get; set; } = "";
     public string Name { get; set; } = "";
     public string? Description { get; set; }
 }
@@ -43,7 +42,7 @@ public class UpdateTopicRequest
     public string? Description { get; set; }
 }
 
-public class ListTopicContactsParams : ListParams
+public sealed class ListTopicContactsParams : SearchableParams
 {
     public bool? Subscribed { get; set; }
 }

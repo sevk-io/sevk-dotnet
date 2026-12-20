@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Globalization;
+using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -14,12 +15,14 @@ public static partial class Renderer
     private const long MaxTemplateWork = 20_000_000;
     private const string OutputExceeded = "Email block exceeds the maximum template output size";
 
-    private static readonly Regex IfPattern = new(@"\{%#if\s+([^%]+)%\}((?:(?!\{%#if\s)[\s\S])*?)\{%/if%\}", RegexOptions.Compiled);
-    private static readonly Regex EachOpenPattern = new(@"\{%#each\s+(\w+)(?:\s+as\s+(\w+))?%\}", RegexOptions.Compiled);
-    private static readonly Regex FallbackPattern = new(@"\{%(\w+)\s*\?\?([^%]+)%\}", RegexOptions.Compiled);
-    private static readonly Regex ValuePattern = new(@"\{%(\w+)%\}", RegexOptions.Compiled);
-    private static readonly Regex EqualsPattern = new(@"^(\w+)\s*==\s*""([^""]*)""$", RegexOptions.Compiled);
-    private static readonly Regex NotEqualsPattern = new(@"^(\w+)\s*!=\s*""([^""]*)""$", RegexOptions.Compiled);
+    private const string DirectiveText = @"(?!%\})([^%{]*(?:(?:%(?!\})|\{(?!%(?!\})))[^%{]*)*)%\}";
+    private static readonly Regex IfPattern = new(@"\{%#if\s" + DirectiveText + @"((?:(?!\{%#if\s)[\s\S])*?)\{%/if%\}", RegexOptions.Compiled);
+    private static readonly Regex EachOpenPattern = new(@"\{%#each\s+([0-9A-Za-z_]+)(?:\s+as\s+([0-9A-Za-z_]+))?%\}", RegexOptions.Compiled);
+    private static readonly Regex FallbackPattern = new(@"\{%([0-9A-Za-z_]+)\s*\?\?" + DirectiveText, RegexOptions.Compiled);
+    private static readonly Regex ValuePattern = new(@"\{%([0-9A-Za-z_]+)%\}", RegexOptions.Compiled);
+    private static readonly Regex EqualsPattern = new(@"^([0-9A-Za-z_]+)\s*==\s*""([^""]*)""$", RegexOptions.Compiled);
+    private static readonly Regex NotEqualsPattern = new(@"^([0-9A-Za-z_]+)\s*!=\s*""([^""]*)""$", RegexOptions.Compiled);
+    private static readonly BigInteger LargestSafeInteger = new(9007199254740991);
 
     private sealed class OutputMeter
     {
@@ -62,18 +65,50 @@ public static partial class Renderer
         }
     }
 
+    private static List<string> SplitOutsideQuotes(string expr, string op)
+    {
+        var parts = new List<string>();
+        var quoted = false;
+        var start = 0;
+        var index = 0;
+
+        while (index < expr.Length)
+        {
+            if (expr[index] == '"')
+            {
+                quoted = !quoted;
+            }
+            else if (!quoted && expr.AsSpan(index).StartsWith(op, StringComparison.Ordinal))
+            {
+                parts.Add(expr.Substring(start, index - start));
+                index += op.Length;
+                start = index;
+                continue;
+            }
+
+            index++;
+        }
+
+        parts.Add(expr.Substring(start));
+
+        return parts;
+    }
+
     private static bool EvaluateCondition(string expr, Dictionary<string, object> config)
     {
         var trimmed = expr.Trim();
+        var alternatives = SplitOutsideQuotes(trimmed, "||");
 
-        if (trimmed.Contains("||"))
+        if (alternatives.Count > 1)
         {
-            return trimmed.Split("||").Any(part => EvaluateCondition(part, config));
+            return alternatives.Any(part => EvaluateCondition(part, config));
         }
 
-        if (trimmed.Contains("&&"))
+        var terms = SplitOutsideQuotes(trimmed, "&&");
+
+        if (terms.Count > 1)
         {
-            return trimmed.Split("&&").All(part => EvaluateCondition(part, config));
+            return terms.All(part => EvaluateCondition(part, config));
         }
 
         var eqMatch = EqualsPattern.Match(trimmed);
@@ -166,7 +201,7 @@ public static partial class Renderer
                     case JsonValueKind.String:
                         return je.GetString() ?? "";
                     case JsonValueKind.Number:
-                        return JsNumber.Format(je.GetDouble());
+                        return ExactInteger(je) ?? JsNumber.Format(je.GetDouble());
                     case JsonValueKind.True:
                         return "true";
                     case JsonValueKind.False:
@@ -279,7 +314,7 @@ public static partial class Renderer
                 }
 
                 var alias = opening.Groups[2].Success ? opening.Groups[2].Value : "this";
-                var propertyPattern = new Regex(@"\{%" + Regex.Escape(alias) + @"\.(\w+)%\}");
+                var propertyPattern = new Regex(@"\{%" + Regex.Escape(alias) + @"\.([0-9A-Za-z_]+)%\}");
                 var body = template.Substring(bodyStart, closeIndex - bodyStart);
 
                 foreach (var item in items)
@@ -334,17 +369,10 @@ public static partial class Renderer
         };
     }
 
-    private static string ProcessBlockTag(Dictionary<string, string> attrs, string inner)
+    internal static string DecodeHtmlEntities(string value)
     {
-        var template = !string.IsNullOrWhiteSpace(inner) ? inner.Trim() : (attrs.GetValueOrDefault("template") ?? "");
-
-        if (string.IsNullOrEmpty(template))
-        {
-            return "";
-        }
-
-        var configStr = Regex.Replace(
-            attrs.GetValueOrDefault("config") ?? "{}",
+        return Regex.Replace(
+            value,
             @"&(?:amp|quot|apos|lt|gt|#39|#x27|#34|#x22);",
             match => match.Value.ToLowerInvariant() switch
             {
@@ -355,14 +383,42 @@ public static partial class Renderer
                 "&gt;" => ">",
                 _ => match.Value,
             },
-            RegexOptions.IgnoreCase);
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    }
+
+    private static string ProcessBlockTag(Dictionary<string, string> attrs, string inner)
+    {
+        var template = !string.IsNullOrWhiteSpace(inner) ? inner.Trim() : (attrs.GetValueOrDefault("template") ?? "");
+
+        if (string.IsNullOrEmpty(template))
+        {
+            return "";
+        }
+
+        var configStr = DecodeHtmlEntities(attrs.GetValueOrDefault("config") ?? "{}");
         Dictionary<string, object>? config;
-        try { config = JsonSerializer.Deserialize<Dictionary<string, object>>(configStr); }
+        try { config = ParseConfig(configStr); }
         catch
         {
-            try { config = JsonSerializer.Deserialize<Dictionary<string, object>>(configStr.Replace("'", "\"")); }
+            try { config = ParseConfig(configStr.Replace("'", "\"")); }
             catch { config = new Dictionary<string, object>(); }
         }
         return RenderTemplate(template, config ?? new Dictionary<string, object>());
+    }
+
+    private static Dictionary<string, object>? ParseConfig(string source) =>
+        JsonSerializer.Deserialize<Dictionary<string, object>>(source);
+
+    private static string? ExactInteger(JsonElement element)
+    {
+        var text = element.GetRawText();
+        if (text.IndexOfAny(new[] { '.', 'e', 'E' }) >= 0)
+        {
+            return null;
+        }
+
+        var value = BigInteger.Parse(text, CultureInfo.InvariantCulture);
+
+        return BigInteger.Abs(value) > LargestSafeInteger ? value.ToString(CultureInfo.InvariantCulture) : null;
     }
 }

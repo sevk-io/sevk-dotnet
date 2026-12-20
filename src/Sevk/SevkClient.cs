@@ -1,4 +1,4 @@
-using System.Collections.Generic;
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Reflection;
@@ -10,9 +10,6 @@ using Sevk.Types;
 
 namespace Sevk;
 
-/// <summary>
-/// Main sevk SDK client
-/// </summary>
 public class SevkClient : IDisposable
 {
     private static readonly ProductInfoHeaderValue UserAgent = new(
@@ -37,13 +34,15 @@ public class SevkClient : IDisposable
     public InboundResource Inbound { get; }
     public OutboundResource Outbound { get; }
     public UsageResource Usage { get; }
+    public EventsResource Events { get; }
+    public WorkflowsResource Workflows { get; }
 
-    /// <summary>Creates an API client and exposes each resource through its matching property.</summary>
+    /// <summary>Creates a client for the sevk API.</summary>
     public SevkClient(string apiKey, SevkOptions? options = null)
     {
         var clientOptions = options ?? new SevkOptions();
 
-        _baseUrl = clientOptions.BaseUrl.TrimEnd('/') + "/";
+        _baseUrl = CheckedBaseUrl(clientOptions.BaseUrl).TrimEnd('/') + "/";
         _httpClient = new HttpClient(new HttpClientHandler
         {
             AllowAutoRedirect = false
@@ -77,34 +76,56 @@ public class SevkClient : IDisposable
         Inbound = new InboundResource(this);
         Outbound = new OutboundResource(this);
         Usage = new UsageResource(this);
+        Events = new EventsResource(this);
+        Workflows = new WorkflowsResource(this);
     }
 
-    private string BuildUrl(string path)
+    private string BuildUrl(FormattableString path, string query)
     {
-        var normalizedPath = path.StartsWith("/") ? path.TrimStart('/') : path;
+        var values = path.GetArguments()
+            .Select(argument => Convert.ToString(argument, CultureInfo.InvariantCulture) ?? "")
+            .ToArray();
+        if (values.Any(value => value.Length == 0))
+        {
+            throw new ArgumentException("Path parameter must not be empty");
+        }
 
-        return _baseUrl + normalizedPath;
+        var segments = values.Select(value => (object)Uri.EscapeDataString(value)).ToArray();
+        var escapedPath = string.Format(CultureInfo.InvariantCulture, path.Format, segments);
+
+        return _baseUrl + escapedPath.TrimStart('/') + query;
     }
 
-    internal Task<T> GetAsync<T>(string path) =>
-        RequestAsync<T>(HttpMethod.Get, path);
+    internal Task<T> GetAsync<T>(FormattableString path, CancellationToken cancellationToken) =>
+        GetAsync<T>(path, "", cancellationToken);
 
-    internal Task<T> PostAsync<T>(string path, object? body = null, IDictionary<string, string>? headers = null) =>
-        RequestAsync<T>(HttpMethod.Post, path, body, headers);
+    internal Task<T> GetAsync<T>(FormattableString path, string query, CancellationToken cancellationToken) =>
+        RequestAsync<T>(HttpMethod.Get, BuildUrl(path, query), null, null, cancellationToken);
 
-    internal Task<T> PutAsync<T>(string path, object body) =>
-        RequestAsync<T>(HttpMethod.Put, path, body);
+    internal Task<T> PostAsync<T>(FormattableString path, CancellationToken cancellationToken) =>
+        PostAsync<T>(path, null, null, cancellationToken);
 
-    internal Task<T> PatchAsync<T>(string path, object body) =>
-        RequestAsync<T>(HttpMethod.Patch, path, body);
+    internal Task<T> PostAsync<T>(FormattableString path, object? body, CancellationToken cancellationToken) =>
+        PostAsync<T>(path, body, null, cancellationToken);
 
-    internal Task<T> DeleteAsync<T>(string path) =>
-        RequestAsync<T>(HttpMethod.Delete, path);
+    internal Task<T> PostAsync<T>(FormattableString path, object? body, IDictionary<string, string>? headers, CancellationToken cancellationToken) =>
+        RequestAsync<T>(HttpMethod.Post, BuildUrl(path, ""), body, headers, cancellationToken);
 
-    private async Task<T> RequestAsync<T>(HttpMethod method, string path, object? body = null, IDictionary<string, string>? headers = null)
+    internal Task<T> PutAsync<T>(FormattableString path, object body, CancellationToken cancellationToken) =>
+        RequestAsync<T>(HttpMethod.Put, BuildUrl(path, ""), body, null, cancellationToken);
+
+    internal Task<T> DeleteAsync<T>(FormattableString path, CancellationToken cancellationToken) =>
+        RequestAsync<T>(HttpMethod.Delete, BuildUrl(path, ""), null, null, cancellationToken);
+
+    private async Task<T> RequestAsync<T>(
+        HttpMethod method,
+        string url,
+        object? body,
+        IDictionary<string, string>? headers,
+        CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(method, BuildUrl(path));
-        if (body != null || method == HttpMethod.Put || method == HttpMethod.Patch)
+        using var request = new HttpRequestMessage(method, url);
+        if (body != null || method == HttpMethod.Put)
             request.Content = new StringContent(SerializeBody(body), Encoding.UTF8, "application/json");
 
         if (headers != null)
@@ -113,9 +134,9 @@ public class SevkClient : IDisposable
                 request.Headers.TryAddWithoutValidation(header.Key, header.Value);
         }
 
-        using var response = await SendAsync(request);
+        using var response = await SendAsync(request, cancellationToken);
 
-        return await HandleResponse<T>(response);
+        return await HandleResponse<T>(response, cancellationToken);
     }
 
     private string SerializeBody(object? body)
@@ -130,13 +151,28 @@ public class SevkClient : IDisposable
         }
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
+    private static string CheckedBaseUrl(string? baseUrl)
+    {
+        if (baseUrl == null
+            || baseUrl.Any(character => char.IsWhiteSpace(character) || character == '?' || character == '#')
+            || !Uri.TryCreate(baseUrl, UriKind.Absolute, out var uri)
+            || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps)
+            || string.IsNullOrEmpty(uri.Host)
+            || uri.UserInfo.Length > 0)
+        {
+            throw new ArgumentException("Base URL must be an absolute http or https URL", "options");
+        }
+
+        return baseUrl;
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         try
         {
-            return await _httpClient.SendAsync(request);
+            return await _httpClient.SendAsync(request, cancellationToken);
         }
-        catch (OperationCanceledException error)
+        catch (OperationCanceledException error) when (!cancellationToken.IsCancellationRequested)
         {
             throw new SevkException(error.Message, code: error.InnerException is TimeoutException ? "TIMEOUT" : "REQUEST_CANCELLED", innerException: error);
         }
@@ -146,16 +182,16 @@ public class SevkClient : IDisposable
         }
     }
 
-    private async Task<T> HandleResponse<T>(HttpResponseMessage response)
+    private async Task<T> HandleResponse<T>(HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        var content = await response.Content.ReadAsStringAsync();
+        var content = await response.Content.ReadAsStringAsync(cancellationToken);
 
         if (!response.IsSuccessStatusCode)
         {
             throw BuildError((int)response.StatusCode, response.Headers, content);
         }
 
-        if (string.IsNullOrWhiteSpace(content) && response.StatusCode != HttpStatusCode.NoContent)
+        if (string.IsNullOrWhiteSpace(content))
             throw new SevkException(
                 "Expected a JSON response body but received an empty response",
                 (int)response.StatusCode,
@@ -165,8 +201,7 @@ public class SevkClient : IDisposable
 
         try
         {
-            var payload = response.StatusCode == HttpStatusCode.NoContent ? "{}" : content;
-            var result = JsonSerializer.Deserialize<T>(payload, _jsonOptions);
+            var result = JsonSerializer.Deserialize<T>(content, _jsonOptions);
             if (result is null)
                 throw InvalidResponse((int)response.StatusCode, content);
             return result;
@@ -194,11 +229,6 @@ public class SevkClient : IDisposable
         {
             using var doc = JsonDocument.Parse(content);
             var root = doc.RootElement;
-
-            if (root.ValueKind == JsonValueKind.Object &&
-                root.TryGetProperty("error", out var err) &&
-                err.ValueKind == JsonValueKind.Object)
-                root = err;
 
             if (root.ValueKind == JsonValueKind.Object)
             {
@@ -252,7 +282,7 @@ public class SevkClient : IDisposable
         return result;
     }
 
-    /// <summary>Releases connections held by the underlying HTTP client.</summary>
+    /// <summary>Closes the connections the client holds.</summary>
     public void Dispose()
     {
         _httpClient.Dispose();

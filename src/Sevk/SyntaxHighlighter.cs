@@ -53,8 +53,9 @@ internal static class SyntaxHighlighter
     private static readonly Regex SpanTag = new(@"<span\b([^>]*)>|</span>", RegexOptions.Compiled);
     private static readonly Regex SpanStyle = new(@"style=""([^""]*)""", RegexOptions.Compiled);
 
-    public static string ProcessCodeBlock(Dictionary<string, string> attrs, string code, RenderBudget budget)
+    public static string ProcessCodeBlock(Dictionary<string, string> attrs, string source, RenderBudget budget)
     {
+        var code = Renderer.DecodeHtmlEntities(source);
         var requested = attrs.GetValueOrDefault("language", "");
         requested = (requested.Length == 0 ? "javascript" : requested).ToLowerInvariant();
         var language = Aliases.GetValueOrDefault(requested, requested);
@@ -64,12 +65,12 @@ internal static class SyntaxHighlighter
 
         if (code.Length == 0)
         {
-            return "<pre><code></code></pre>";
+            return $"<pre{Renderer.ClassAttribute(attrs)}><code></code></pre>";
         }
 
         if (!PrismLanguages.Contains(language) || !budget.Admits(code.Length))
         {
-            return $"<pre style=\"{PreStyle(themeName, false, customStyle)}\"><code>{code.Replace("<", "&lt;").Replace(">", "&gt;")}</code></pre>";
+            return $"<pre style=\"{PreStyle(themeName, false, customStyle)}\"{Renderer.ClassAttribute(attrs)}><code>{code.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;")}</code></pre>";
         }
         budget.Charge(code.Length);
 
@@ -93,7 +94,7 @@ internal static class SyntaxHighlighter
             html.Append(lines[index]).Append("</p>");
         }
 
-        return $"<pre style=\"{PreStyle(themeName, true, customStyle)}\"><code>{html}</code></pre>";
+        return $"<pre style=\"{PreStyle(themeName, true, customStyle)}\"{Renderer.ClassAttribute(attrs)}><code>{html}</code></pre>";
     }
 
     private static string PreStyle(string themeName, bool highlighted, Dictionary<string, string> customStyle)
@@ -139,10 +140,11 @@ internal static class SyntaxHighlighter
         var open = new List<string>();
         var html = Tokenize(code, language, themeName);
         var cursor = 0;
+        var written = 0;
 
         foreach (Match tag in SpanTag.Matches(html))
         {
-            AppendText(lines, open, html.Substring(cursor, tag.Index - cursor), inheritedStyle);
+            AppendText(lines, open, ref written, html.Substring(cursor, tag.Index - cursor), inheritedStyle);
             cursor = tag.Index + tag.Length;
             if (!tag.Groups[1].Success)
             {
@@ -152,22 +154,24 @@ internal static class SyntaxHighlighter
                 }
                 var closed = open[open.Count - 1];
                 open.RemoveAt(open.Count - 1);
-                if (closed.Length > 0)
+                if (written > open.Count)
                 {
-                    lines[lines.Count - 1] += "</span>";
+                    written--;
+                    if (closed.Length > 0)
+                    {
+                        lines[lines.Count - 1] += "</span>";
+                    }
                 }
                 continue;
             }
-            var opened = TokenTag(SpanStyle.Match(tag.Groups[1].Value).Groups[1].Value, inherited);
-            open.Add(opened);
-            lines[lines.Count - 1] += opened;
+            open.Add(TokenTag(SpanStyle.Match(tag.Groups[1].Value).Groups[1].Value, inherited));
         }
-        AppendText(lines, open, html.Substring(cursor), inheritedStyle);
+        AppendText(lines, open, ref written, html.Substring(cursor), inheritedStyle);
 
         return lines;
     }
 
-    private static void AppendText(List<string> lines, List<string> open, string text, string inheritedStyle)
+    private static void AppendText(List<string> lines, List<string> open, ref int written, string text, string inheritedStyle)
     {
         var wrap = inheritedStyle.Length > 0 && open.All(tag => tag.Length == 0);
         var parts = text.Split('\n');
@@ -175,18 +179,19 @@ internal static class SyntaxHighlighter
         {
             if (index > 0)
             {
-                var reopened = new StringBuilder();
-                foreach (var tag in open.Where(tag => tag.Length > 0))
+                foreach (var tag in open.Take(written).Where(tag => tag.Length > 0))
                 {
                     lines[lines.Count - 1] += "</span>";
-                    reopened.Append(tag);
                 }
-                lines.Add(reopened.ToString());
+                lines.Add("");
+                written = 0;
             }
             if (parts[index].Length == 0)
             {
                 continue;
             }
+            lines[lines.Count - 1] += string.Concat(open.Skip(written));
+            written = open.Count;
             var escaped = parts[index].Replace(" ", TokenSpace);
             lines[lines.Count - 1] += wrap ? $"<span style=\"{inheritedStyle}\">{escaped}</span>" : escaped;
         }
@@ -216,7 +221,7 @@ internal static class SyntaxHighlighter
         }
 
         var formatted = new HtmlFormatter(CodeBlockThemes.TokenStyles(themeName)).GetHtmlString(code, colorCodeLanguage);
-        var content = Regex.Match(formatted, @"<pre[^>]*>([\s\S]*?)</pre>", RegexOptions.IgnoreCase);
+        var content = Regex.Match(formatted, @"<pre[^>]*>([\s\S]*?)</pre>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (!content.Success)
         {
             return escaped;

@@ -5,13 +5,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <PackageId>Sevk</PackageId>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Authors>Sevk</Authors>
     <Company>Sevk</Company>
-    <Description>Official .NET SDK for the Sevk email platform</Description>
+    <Description>.NET SDK for the sevk API</Description>
     <PackageProjectUrl>https://sevk.io</PackageProjectUrl>
     <RepositoryUrl>https://github.com/sevk-io/sevk-dotnet</RepositoryUrl>
-    <PackageTags>email;sdk;sevk;marketing</PackageTags>
+    <PackageTags>sevk;email;api;sdk</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseFile>LICENSE</PackageLicenseFile>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
@@ -23,9 +23,6 @@
   <ItemGroup>
     <PackageReference Include="ColorCode.HTML" Version="2.0.15" />
     <PackageReference Include="System.Text.Json" Version="8.0.6" />
-  </ItemGroup>
-
-  <ItemGroup>
   </ItemGroup>
 
   <ItemGroup>

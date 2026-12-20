@@ -67,20 +67,20 @@ public enum LogicalOperator
 [JsonConverter(typeof(SevkEnumJsonConverter<SegmentRuleOperator>))]
 public enum SegmentRuleOperator
 {
-    [EnumMember(Value = "equals")] Equals,
-    [EnumMember(Value = "notEquals")] NotEquals,
-    [EnumMember(Value = "contains")] Contains,
-    [EnumMember(Value = "notContains")] NotContains,
-    [EnumMember(Value = "startsWith")] StartsWith,
-    [EnumMember(Value = "endsWith")] EndsWith,
-    [EnumMember(Value = "greaterThan")] GreaterThan,
-    [EnumMember(Value = "lessThan")] LessThan,
-    [EnumMember(Value = "greaterOrEqual")] GreaterOrEqual,
-    [EnumMember(Value = "lessOrEqual")] LessOrEqual,
-    [EnumMember(Value = "isEmpty")] IsEmpty,
-    [EnumMember(Value = "isNotEmpty")] IsNotEmpty,
-    [EnumMember(Value = "in")] In,
-    [EnumMember(Value = "notIn")] NotIn
+    [EnumMember(Value = "EQUALS")] Equals,
+    [EnumMember(Value = "NOT_EQUALS")] NotEquals,
+    [EnumMember(Value = "CONTAINS")] Contains,
+    [EnumMember(Value = "NOT_CONTAINS")] NotContains,
+    [EnumMember(Value = "STARTS_WITH")] StartsWith,
+    [EnumMember(Value = "ENDS_WITH")] EndsWith,
+    [EnumMember(Value = "GREATER_THAN")] GreaterThan,
+    [EnumMember(Value = "LESS_THAN")] LessThan,
+    [EnumMember(Value = "GREATER_OR_EQUAL")] GreaterOrEqual,
+    [EnumMember(Value = "LESS_OR_EQUAL")] LessOrEqual,
+    [EnumMember(Value = "IS_EMPTY")] IsEmpty,
+    [EnumMember(Value = "IS_NOT_EMPTY")] IsNotEmpty,
+    [EnumMember(Value = "IN")] In,
+    [EnumMember(Value = "NOT_IN")] NotIn
 }
 
 [JsonConverter(typeof(SevkEnumJsonConverter<TlsPolicy>))]
@@ -111,6 +111,19 @@ public enum EmailStatus
     [EnumMember(Value = "FAILED")] Failed,
     [EnumMember(Value = "SUPPRESSED")] Suppressed,
     [EnumMember(Value = "CANCELLED")] Cancelled
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<BroadcastEmailStatus>))]
+public enum BroadcastEmailStatus
+{
+    [EnumMember(Value = "PENDING")] Pending,
+    [EnumMember(Value = "SENT")] Sent,
+    [EnumMember(Value = "DELIVERED")] Delivered,
+    [EnumMember(Value = "BOUNCED")] Bounced,
+    [EnumMember(Value = "OPENED")] Opened,
+    [EnumMember(Value = "COMPLAINT")] Complaint,
+    [EnumMember(Value = "FAILED")] Failed,
+    [EnumMember(Value = "SUPPRESSED")] Suppressed
 }
 
 [JsonConverter(typeof(SevkEnumJsonConverter<EmailType>))]
@@ -168,9 +181,10 @@ public enum ActivityAction
 [JsonConverter(typeof(SevkEnumJsonConverter<WebhookEventCategory>))]
 public enum WebhookEventCategory
 {
-    [EnumMember(Value = "email")] Email,
-    [EnumMember(Value = "subscription")] Subscription,
-    [EnumMember(Value = "broadcast")] Broadcast
+    [EnumMember(Value = "EMAIL")] Email,
+    [EnumMember(Value = "SUBSCRIPTION")] Subscription,
+    [EnumMember(Value = "BROADCAST")] Broadcast,
+    [EnumMember(Value = "WORKFLOW")] Workflow
 }
 
 [JsonConverter(typeof(SevkEnumJsonConverter<WebhookEventType>))]
@@ -189,6 +203,11 @@ public enum WebhookEventType
     [EnumMember(Value = "contact.unsubscribed")] ContactUnsubscribed,
     [EnumMember(Value = "broadcast.started")] BroadcastStarted,
     [EnumMember(Value = "broadcast.finished")] BroadcastFinished,
+    [EnumMember(Value = "workflow.execution.started")] WorkflowExecutionStarted,
+    [EnumMember(Value = "workflow.execution.completed")] WorkflowExecutionCompleted,
+    [EnumMember(Value = "workflow.execution.exited")] WorkflowExecutionExited,
+    [EnumMember(Value = "workflow.execution.failed")] WorkflowExecutionFailed,
+    [EnumMember(Value = "workflow.execution.cancelled")] WorkflowExecutionCancelled,
     [EnumMember(Value = "email.received")] EmailReceived
 }
 
@@ -198,17 +217,171 @@ public enum BroadcastStatusWarningType
     [EnumMember(Value = "FAILED_EMAILS")] FailedEmails
 }
 
-[JsonConverter(typeof(SevkEnumJsonConverter<ActivityCategory>))]
-public enum ActivityCategory
-{
-    [EnumMember(Value = "EMAIL")] Email,
-    [EnumMember(Value = "SUBSCRIPTION")] Subscription,
-    [EnumMember(Value = "all")] All
-}
-
 [JsonConverter(typeof(SevkEnumJsonConverter<ActivityType>))]
 public enum ActivityType
 {
     [EnumMember(Value = "EMAIL")] Email,
     [EnumMember(Value = "SUBSCRIPTION")] Subscription
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<EventSource>))]
+public enum EventSource
+{
+    [EnumMember(Value = "API")] Api,
+    [EnumMember(Value = "SYSTEM")] System
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<EventDataType>))]
+public enum EventDataType
+{
+    [EnumMember(Value = "STRING")] String,
+    [EnumMember(Value = "NUMBER")] Number,
+    [EnumMember(Value = "BOOLEAN")] Boolean,
+    [EnumMember(Value = "DATE")] Date
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowStatus>))]
+public enum WorkflowStatus
+{
+    [EnumMember(Value = "DRAFT")] Draft,
+    [EnumMember(Value = "ACTIVE")] Active,
+    [EnumMember(Value = "PAUSED")] Paused,
+    [EnumMember(Value = "ARCHIVED")] Archived
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowStepType>))]
+public enum WorkflowStepType
+{
+    [EnumMember(Value = "SEND_EMAIL")] SendEmail,
+    [EnumMember(Value = "DELAY")] Delay,
+    [EnumMember(Value = "WAIT_FOR_EVENT")] WaitForEvent,
+    [EnumMember(Value = "CONDITION")] Condition,
+    [EnumMember(Value = "UPDATE_CONTACT")] UpdateContact,
+    [EnumMember(Value = "SPLIT")] Split,
+    [EnumMember(Value = "WEBHOOK")] Webhook,
+    [EnumMember(Value = "ADD_TO_AUDIENCE")] AddToAudience,
+    [EnumMember(Value = "REMOVE_FROM_AUDIENCE")] RemoveFromAudience,
+    [EnumMember(Value = "DELETE_CONTACT")] DeleteContact,
+    [EnumMember(Value = "EXIT")] Exit
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowPendingAction>))]
+public enum WorkflowPendingAction
+{
+    [EnumMember(Value = "SEND")] Send,
+    [EnumMember(Value = "SKIP")] Skip
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowExecutionStatus>))]
+public enum WorkflowExecutionStatus
+{
+    [EnumMember(Value = "RUNNING")] Running,
+    [EnumMember(Value = "WAITING")] Waiting,
+    [EnumMember(Value = "COMPLETED")] Completed,
+    [EnumMember(Value = "EXITED")] Exited,
+    [EnumMember(Value = "FAILED")] Failed,
+    [EnumMember(Value = "CANCELLED")] Cancelled
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowExecutionStepStatus>))]
+public enum WorkflowExecutionStepStatus
+{
+    [EnumMember(Value = "PENDING")] Pending,
+    [EnumMember(Value = "COMPLETED")] Completed,
+    [EnumMember(Value = "SKIPPED")] Skipped,
+    [EnumMember(Value = "FAILED")] Failed,
+    [EnumMember(Value = "TIMED_OUT")] TimedOut,
+    [EnumMember(Value = "RECEIVED")] Received,
+    [EnumMember(Value = "CANCELLED")] Cancelled
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowTriggerType>))]
+public enum WorkflowTriggerType
+{
+    [EnumMember(Value = "EVENT")] Event,
+    [EnumMember(Value = "SEGMENT")] Segment,
+    [EnumMember(Value = "DATE")] Date,
+    [EnumMember(Value = "CONTACT_UPDATED")] ContactUpdated
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowRuleOperator>))]
+public enum WorkflowRuleOperator
+{
+    [EnumMember(Value = "EQUALS")] Equals,
+    [EnumMember(Value = "NOT_EQUALS")] NotEquals,
+    [EnumMember(Value = "CONTAINS")] Contains,
+    [EnumMember(Value = "NOT_CONTAINS")] NotContains,
+    [EnumMember(Value = "STARTS_WITH")] StartsWith,
+    [EnumMember(Value = "ENDS_WITH")] EndsWith,
+    [EnumMember(Value = "GREATER_THAN")] GreaterThan,
+    [EnumMember(Value = "LESS_THAN")] LessThan,
+    [EnumMember(Value = "GREATER_OR_EQUAL")] GreaterOrEqual,
+    [EnumMember(Value = "LESS_OR_EQUAL")] LessOrEqual,
+    [EnumMember(Value = "IS_EMPTY")] IsEmpty,
+    [EnumMember(Value = "IS_NOT_EMPTY")] IsNotEmpty,
+    [EnumMember(Value = "IN")] In,
+    [EnumMember(Value = "NOT_IN")] NotIn
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowLogicalOperator>))]
+public enum WorkflowLogicalOperator
+{
+    [EnumMember(Value = "AND")] And,
+    [EnumMember(Value = "OR")] Or
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowSegmentTransition>))]
+public enum WorkflowSegmentTransition
+{
+    [EnumMember(Value = "ENTERED")] Entered,
+    [EnumMember(Value = "LEFT")] Left
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowDateRepeat>))]
+public enum WorkflowDateRepeat
+{
+    [EnumMember(Value = "NONE")] None,
+    [EnumMember(Value = "YEARLY")] Yearly
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowEntryMode>))]
+public enum WorkflowEntryMode
+{
+    [EnumMember(Value = "ONCE")] Once,
+    [EnumMember(Value = "EVERY")] Every,
+    [EnumMember(Value = "THROTTLE")] Throttle
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowWeekday>))]
+public enum WorkflowWeekday
+{
+    [EnumMember(Value = "MON")] Mon,
+    [EnumMember(Value = "TUE")] Tue,
+    [EnumMember(Value = "WED")] Wed,
+    [EnumMember(Value = "THU")] Thu,
+    [EnumMember(Value = "FRI")] Fri,
+    [EnumMember(Value = "SAT")] Sat,
+    [EnumMember(Value = "SUN")] Sun
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowSplitMetric>))]
+public enum WorkflowSplitMetric
+{
+    [EnumMember(Value = "OPENED")] Opened,
+    [EnumMember(Value = "CLICKED")] Clicked
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowWebhookMethod>))]
+public enum WorkflowWebhookMethod
+{
+    [EnumMember(Value = "POST")] Post,
+    [EnumMember(Value = "PUT")] Put,
+    [EnumMember(Value = "PATCH")] Patch
+}
+
+[JsonConverter(typeof(SevkEnumJsonConverter<WorkflowWebhookFailure>))]
+public enum WorkflowWebhookFailure
+{
+    [EnumMember(Value = "CONTINUE")] Continue,
+    [EnumMember(Value = "FAIL")] Fail
 }

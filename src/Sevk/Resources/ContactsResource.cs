@@ -8,78 +8,76 @@ public class ContactsResource
 
     public ContactsResource(SevkClient client) => _client = client;
 
-    /// <summary>Lists contacts with optional pagination, search, and filters.</summary>
-    public async Task<ListResponse<Contact>> ListAsync(ListContactsParams? p = null)
+    /// <summary>Lists contacts.</summary>
+    public async Task<ListResponse<Contact>> ListAsync(ListContactsParams? parameters = null, CancellationToken cancellationToken = default)
     {
-        var query = BuildContactsQuery(p);
+        var query = BuildContactsQuery(parameters);
 
-        return await _client.GetAsync<ListResponse<Contact>>($"/contacts{query}");
+        return await _client.GetAsync<ListResponse<Contact>>($"/contacts", query, cancellationToken);
     }
 
-    private string BuildContactsQuery(ListContactsParams? p)
+    private string BuildContactsQuery(ListContactsParams? parameters)
     {
-        if (p == null)
+        if (parameters == null)
         {
             return "";
         }
 
         return new QueryParameters()
-            .AddPagination(p)
-            .Add("excludeAudience", p.ExcludeAudience)
-            .Add("subscribed", p.Subscribed)
+            .AddPagination(parameters)
+            .Add("externalId", parameters.ExternalId)
+            .Add("excludeAudienceId", parameters.ExcludeAudienceId)
+            .Add("subscribed", parameters.Subscribed)
             .Build(includeQuestionMarkWhenEmpty: true);
     }
 
-    /// <summary>Retrieves a contact by id.</summary>
-    public async Task<Contact> GetAsync(string id) =>
-        await _client.GetAsync<Contact>($"/contacts/{id}");
+    /// <summary>Gets a contact.</summary>
+    public async Task<Contact> GetAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.GetAsync<Contact>($"/contacts/{id}", cancellationToken);
 
-    /// <summary>Creates a contact and optionally attaches custom metadata.</summary>
-    public async Task<Contact> CreateAsync(string email, CreateContactRequest? req = null)
+    /// <summary>Creates a contact.</summary>
+    public async Task<Contact> CreateAsync(CreateContactRequest request, CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<Contact>($"/contacts", request, cancellationToken);
+
+    /// <summary>Updates a contact.</summary>
+    public async Task<Contact> UpdateAsync(string id, UpdateContactRequest request, CancellationToken cancellationToken = default) =>
+        await _client.PutAsync<Contact>($"/contacts/{id}", request, cancellationToken);
+
+    /// <summary>Deletes a contact.</summary>
+    public async Task<DeleteResponse> DeleteAsync(string id, CancellationToken cancellationToken = default) =>
+        await _client.DeleteAsync<DeleteResponse>($"/contacts/{id}", cancellationToken);
+
+    /// <summary>Creates many contacts in one request.</summary>
+    public async Task<ContactBatchResponse> CreateBatchAsync(CreateContactBatchRequest request, CancellationToken cancellationToken = default) =>
+        await _client.PostAsync<ContactBatchResponse>($"/contacts/batch", request, cancellationToken);
+
+    /// <summary>Updates many contacts in one request, matched by email.</summary>
+    public async Task<ContactBatchResponse> UpdateBatchAsync(UpdateContactBatchRequest request, CancellationToken cancellationToken = default) =>
+        await _client.PutAsync<ContactBatchResponse>($"/contacts/batch", request, cancellationToken);
+
+    /// <summary>Lists the activity of a contact.</summary>
+    public async Task<ListResponse<ActivityItem>> ActivityAsync(string id, ListContactActivityParams? parameters = null, CancellationToken cancellationToken = default)
     {
-        var body = new CreateContactRequest
-        {
-            Email = email,
-            Subscribed = req?.Subscribed,
-            Data = req?.Data
-        };
+        var query = parameters is null
+            ? ""
+            : new QueryParameters()
+                .AddPagination(parameters)
+                .Add("from", parameters.From)
+                .Add("to", parameters.To)
+                .Build(includeQuestionMarkWhenEmpty: true);
 
-        return await _client.PostAsync<Contact>("/contacts", body);
+        return await _client.GetAsync<ListResponse<ActivityItem>>($"/contacts/{id}/activity", query, cancellationToken);
     }
 
-    /// <summary>Updates a contact while preserving omitted fields.</summary>
-    public async Task<Contact> UpdateAsync(string id, UpdateContactRequest req) =>
-        await _client.PutAsync<Contact>($"/contacts/{id}", req);
-
-    /// <summary>Deletes a contact and removes its audience and topic memberships.</summary>
-    public async Task<DeleteResponse> DeleteAsync(string id) =>
-        await _client.DeleteAsync<DeleteResponse>($"/contacts/{id}");
-
-    /// <summary>Updates contacts by email and reports entries that were not found.</summary>
-    public async Task<BulkUpdateContactsResponse> BulkUpdateAsync(List<BulkUpdateContactEntry> contacts) =>
-        await _client.PutAsync<BulkUpdateContactsResponse>("/contacts/bulk-update", new { contacts });
-
-    /// <summary>Imports contacts and optionally attaches them to a group.</summary>
-    public async Task<ImportContactsResponse> BulkImportAsync(ImportContactsRequest req) =>
-        await _client.PostAsync<ImportContactsResponse>("/contacts/import", req);
-
-    /// <summary>Lists delivery and engagement activity for a contact.</summary>
-    public async Task<ListResponse<ContactActivityItem>> ActivityAsync(string id, PaginationParams? p = null)
+    /// <summary>Lists the events of a contact.</summary>
+    public async Task<ListResponse<ContactEvent>> EventsAsync(string id, ListContactEventsParams? parameters = null, CancellationToken cancellationToken = default)
     {
-        var query = BuildQuery(p);
+        var query = parameters is null
+            ? ""
+            : new QueryParameters()
+                .AddEventFilters(parameters)
+                .Build();
 
-        return await _client.GetAsync<ListResponse<ContactActivityItem>>($"/contacts/{id}/activity{query}");
-    }
-
-    private string BuildQuery(PaginationParams? p)
-    {
-        if (p == null)
-        {
-            return "";
-        }
-
-        return new QueryParameters()
-            .AddPagination(p)
-            .Build(includeQuestionMarkWhenEmpty: true);
+        return await _client.GetAsync<ListResponse<ContactEvent>>($"/contacts/{id}/events", query, cancellationToken);
     }
 }

@@ -36,29 +36,25 @@ internal sealed class QueryParameters
     {
         if (value.HasValue)
         {
-            using var serialized = JsonDocument.Parse(JsonSerializer.Serialize(value.Value));
-            var text = serialized.RootElement.ValueKind == JsonValueKind.String
-                ? serialized.RootElement.GetString()!
-                : serialized.RootElement.GetRawText();
+            var serialized = JsonSerializer.SerializeToElement(value.Value);
+            var text = serialized.ValueKind == JsonValueKind.String
+                ? serialized.GetString()!
+                : serialized.GetRawText();
             _values.Add($"{name}={Uri.EscapeDataString(text)}");
         }
 
         return this;
     }
 
-    public QueryParameters AddPagination(
-        ListParams parameters,
-        bool includeSearch = true)
+    public QueryParameters AddPagination(SearchableParams parameters)
     {
         AddPagination(parameters.Page, parameters.Limit, parameters.After, parameters.Before);
-
-        if (includeSearch)
-            Add("search", parameters.Search);
+        Add("search", parameters.Search);
 
         return this;
     }
 
-    public QueryParameters AddPagination(PaginationParams parameters)
+    public QueryParameters AddPagination(PaginatedParams parameters)
     {
         AddPagination(parameters.Page, parameters.Limit, parameters.After, parameters.Before);
         return this;
@@ -74,6 +70,24 @@ internal sealed class QueryParameters
         Add("after", after);
         Add("before", before);
         Add("limit", limit);
+
+        return this;
+    }
+
+    public QueryParameters AddAudienceScopedList(AudienceScopedListParams parameters)
+    {
+        Add("audienceId", parameters.AudienceId);
+        AddPagination(parameters);
+
+        return this;
+    }
+
+    public QueryParameters AddEventFilters(EventFilterParams parameters)
+    {
+        AddPagination(parameters);
+        Add("name", parameters.Name);
+        Add("from", parameters.From);
+        Add("to", parameters.To);
 
         return this;
     }
